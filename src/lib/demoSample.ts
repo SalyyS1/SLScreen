@@ -324,17 +324,19 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				id: "sample-zoom-1",
 				startMs: 1200,
 				endMs: 3800,
-				zoom: 1.42,
+				zoom: 1.8,
 				focusX: 0.62,
 				focusY: 0.28,
+				followCursor: true,
 			},
 			{
 				id: "sample-zoom-2",
 				startMs: 3800,
 				endMs: 6400,
-				zoom: 1.42,
+				zoom: 1.8,
 				focusX: 0.22,
 				focusY: 0.44,
+				followCursor: true,
 			},
 		],
 		speedRegions: [],
@@ -344,16 +346,16 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				startMs: 400,
 				endMs: 3600,
 				text: isVi
-					? "Auto-Zoom 120Hz + Vector Cursor & Đèn chiếu Spotlight"
-					: "120Hz Auto-Zoom + Vector Cursor & Spotlight Focus",
+					? "Bước 1/2: Auto-Zoom bám chuột 120Hz + Vector Cursor & Spotlight"
+					: "Step 1/2: 120Hz Cursor-Follow Zoom + Vector Cursor & Spotlight",
 			},
 			{
 				id: "sample-cap-2",
 				startMs: 3900,
 				endMs: 7600,
 				text: isVi
-					? "Làm mờ thông tin nhạy cảm bám Zoom & Public link 1 click"
-					: "Zoom-Locked Privacy Blur & 1-Click Instant Public Link",
+					? "Bước 2/2: Làm mờ thông tin nhạy cảm bám Zoom & Public link 1 click"
+					: "Step 2/2: Zoom-Locked Privacy Blur & 1-Click Instant Public Link",
 			},
 		],
 		cursorSamples,

@@ -16,6 +16,8 @@ export interface CameraTrack {
 
 const STEP_MS = 1000 / 120;
 const BRIDGE_GAP_MS = 1600;
+const PREDICTIVE_OFFSETS_MS = [-220, -165, -110, -55, 0, 65, 130, 195, 260];
+const PREDICTIVE_SIGMA_MS = 135;
 
 export function stepCriticallyDamped(
 	pos: number,
@@ -35,11 +37,11 @@ export function stepCriticallyDamped(
 function springOmegas(preset: CameraSpringId | undefined): { omegaIn: number; omegaOut: number } {
 	switch (preset) {
 		case "gentle":
-			return { omegaIn: 4.4, omegaOut: 3.8 };
+			return { omegaIn: 5.0, omegaOut: 4.2 };
 		case "snappy":
-			return { omegaIn: 8.0, omegaOut: 6.6 };
+			return { omegaIn: 8.8, omegaOut: 7.0 };
 		default:
-			return { omegaIn: 5.8, omegaOut: 4.8 };
+			return { omegaIn: 6.6, omegaOut: 5.2 };
 	}
 }
 
@@ -67,6 +69,30 @@ function sampleRawCursor(
 	};
 }
 
+export function samplePredictiveCursor(
+	samples: readonly CursorSample[],
+	timeMs: number,
+): { normX: number; normY: number } | null {
+	if (samples.length === 0) return null;
+	const maxT = samples[samples.length - 1].tMs;
+	let sumW = 0;
+	let sumX = 0;
+	let sumY = 0;
+	for (let i = 0; i < PREDICTIVE_OFFSETS_MS.length; i++) {
+		const off = PREDICTIVE_OFFSETS_MS[i];
+		const t = Math.max(0, Math.min(maxT, timeMs + off));
+		const pt = sampleRawCursor(samples, t);
+		if (!pt) continue;
+		const z = off / PREDICTIVE_SIGMA_MS;
+		const w = Math.exp(-0.5 * z * z);
+		sumW += w;
+		sumX += pt.normX * w;
+		sumY += pt.normY * w;
+	}
+	if (sumW <= 0) return null;
+	return { normX: sumX / sumW, normY: sumY / sumW };
+}
+
 function bridgeCloseZoomRegions(regions: readonly ZoomRegion[]): ZoomRegion[] {
 	if (regions.length <= 1) return regions.map((r) => ({ ...r }));
 	const sorted = [...regions].sort((a, b) => a.startMs - b.startMs).map((r) => ({ ...r }));
@@ -82,34 +108,14 @@ function bridgeCloseZoomRegions(regions: readonly ZoomRegion[]): ZoomRegion[] {
 	return sorted;
 }
 
-function applyEdgeMagnets(
+function clampViewportOrigin(
 	anchorX: number,
 	anchorY: number,
 	tw: number,
 	th: number,
-	curX: number | null,
 ): { left: number; top: number } {
-	let left = anchorX - tw * 0.5;
-	let top = anchorY - th * 0.5;
-
-	// Edge-flush magnets keep margins clean instead of slicing a few letters off borders
-	if (left < 0.065) {
-		left = 0;
-	} else if (curX !== null && curX >= 0.25 && left >= 0.065 && left < 0.24 && 0.185 + tw <= 1.0) {
-		// Align cleanly to desktop app main-content pane seam (~18.5% sidebar width)
-		left = 0.185;
-	} else if (left + tw > 0.955) {
-		left = 1 - tw;
-	}
-
-	if (top < 0.06) {
-		top = 0;
-	} else if (top + th > 0.94) {
-		top = 1 - th;
-	}
-
-	left = Math.max(0, Math.min(1 - tw, left));
-	top = Math.max(0, Math.min(1 - th, top));
+	const left = Math.max(0, Math.min(1 - tw, anchorX - tw * 0.5));
+	const top = Math.max(0, Math.min(1 - th, anchorY - th * 0.5));
 	return { left, top };
 }
 
@@ -138,14 +144,14 @@ export function buildCameraTrack(
 		? Math.min(1.0, (Math.max(1, drawW) / Math.max(1, drawH)) * (safeSrcH / safeSrcW))
 		: 1.0;
 
-	// Initialize at t=0 box cleanly without startup jump
-	const firstCur = sampleRawCursor(cursorSamples, 0);
+	const firstCur = samplePredictiveCursor(cursorSamples, 0);
 	let anchorX = firstCur ? firstCur.normX : 0.5;
 	let anchorY = firstCur ? firstCur.normY : 0.5;
 	let activeRegionId: string | null = null;
+	let wasZoomed = false;
 
 	const initBox = isPortraitFollow
-		? applyEdgeMagnets(anchorX, 0.5, baseViewW, baseViewH, firstCur?.normX ?? null)
+		? clampViewportOrigin(anchorX, 0.5, baseViewW, baseViewH)
 		: { left: 0, top: 0 };
 
 	let vLeft = initBox.left;
@@ -171,7 +177,7 @@ export function buildCameraTrack(
 				? bridged[regionIdx]
 				: null;
 
-		const cur = sampleRawCursor(cursorSamples, tMs);
+		const smoothCur = samplePredictiveCursor(cursorSamples, tMs);
 
 		let tw = baseViewW;
 		let th = baseViewH;
@@ -180,46 +186,55 @@ export function buildCameraTrack(
 
 		if (reg) {
 			const effZoom = isPortraitFollow
-				? 1 + (Math.min(Math.max(1, reg.zoom), 1.55) - 1) * 0.35
+				? 1 + (Math.min(Math.max(1, reg.zoom), 2.1) - 1) * 0.62
 				: Math.max(1, reg.zoom);
 			tw = Math.min(1.0, baseViewW / effZoom);
 			th = Math.min(1.0, baseViewH / effZoom);
 
-			if (activeRegionId !== reg.id) {
+			const useCursor = smoothCur !== null && reg.followCursor !== false;
+
+			if (!wasZoomed) {
+				anchorX = useCursor ? smoothCur.normX : reg.focusX;
+				anchorY = useCursor ? smoothCur.normY : reg.focusY;
+				activeRegionId = reg.id;
+				wasZoomed = true;
+			} else if (useCursor) {
+				// Soft micro-tremor deadzone (~20-30px) filters hand jitter while gliding continuously with cursor
+				const dzX = tw * 0.032;
+				const dzY = th * 0.032;
+				if (smoothCur.normX > anchorX + dzX) anchorX = smoothCur.normX - dzX;
+				else if (smoothCur.normX < anchorX - dzX) anchorX = smoothCur.normX + dzX;
+				if (smoothCur.normY > anchorY + dzY) anchorY = smoothCur.normY - dzY;
+				else if (smoothCur.normY < anchorY - dzY) anchorY = smoothCur.normY + dzY;
+				activeRegionId = reg.id;
+			} else if (activeRegionId !== reg.id) {
 				activeRegionId = reg.id;
 				anchorX = reg.focusX;
 				anchorY = reg.focusY;
-			} else if (cur) {
-				// Comfort Deadzone ("Lock-Off Safe-Box"): zero camera drift while cursor stays inside middle 48-60%
-				const dzX = tw * (isPortraitFollow ? 0.3 : 0.24);
-				const dzY = th * 0.24;
-				if (cur.normX > anchorX + dzX) anchorX = cur.normX - dzX;
-				else if (cur.normX < anchorX - dzX) anchorX = cur.normX + dzX;
-				if (cur.normY > anchorY + dzY) anchorY = cur.normY - dzY;
-				else if (cur.normY < anchorY - dzY) anchorY = cur.normY + dzY;
 			}
 
-			const snapped = applyEdgeMagnets(anchorX, anchorY, tw, th, cur?.normX ?? anchorX);
-			tLeft = snapped.left;
-			tTop = snapped.top;
+			const clamped = clampViewportOrigin(anchorX, anchorY, tw, th);
+			tLeft = clamped.left;
+			tTop = clamped.top;
 		} else {
+			wasZoomed = false;
 			activeRegionId = null;
 			if (isPortraitFollow) {
-				if (cur) {
-					const dzX = baseViewW * 0.3;
-					if (cur.normX > anchorX + dzX) anchorX = cur.normX - dzX;
-					else if (cur.normX < anchorX - dzX) anchorX = cur.normX + dzX;
+				if (smoothCur) {
+					const dzX = baseViewW * 0.05;
+					if (smoothCur.normX > anchorX + dzX) anchorX = smoothCur.normX - dzX;
+					else if (smoothCur.normX < anchorX - dzX) anchorX = smoothCur.normX + dzX;
 				}
-				const snapped = applyEdgeMagnets(anchorX, 0.5, baseViewW, baseViewH, cur?.normX ?? anchorX);
-				tLeft = snapped.left;
-				tTop = snapped.top;
+				const clamped = clampViewportOrigin(anchorX, 0.5, baseViewW, baseViewH);
+				tLeft = clamped.left;
+				tTop = 0;
 			} else {
 				tLeft = 0;
 				tTop = 0;
 			}
 		}
 
-		// Use identical omega across all 4 bounds so optical zoom stays on a straight ray with zero swerve
+		// Identical omega across all 4 bounds keeps optical zoom on a straight ray with zero swerve
 		const zoomingOut = tw > vW + 0.004;
 		const omega = zoomingOut ? omegaOut : omegaIn;
 
@@ -228,7 +243,6 @@ export function buildCameraTrack(
 		[vW, velW] = stepCriticallyDamped(vW, velW, tw, omega, dtSec);
 		[vH, velH] = stepCriticallyDamped(vH, velH, th, omega, dtSec);
 
-		// Numerical guard for floating-point epsilon
 		const safeW = Math.max(0.15, Math.min(1.0, vW));
 		const safeH = Math.max(0.15, Math.min(1.0, vH));
 		const safeL = Math.max(0, Math.min(1 - safeW, vLeft));
@@ -274,7 +288,7 @@ function buildTrackKey(
 	const zKey = project.zoomRegions
 		.map(
 			(z) =>
-				`${z.id}:${z.startMs}-${z.endMs}:${z.zoom.toFixed(2)}@${z.focusX.toFixed(3)},${z.focusY.toFixed(3)}`,
+				`${z.id}:${z.startMs}-${z.endMs}:${z.zoom.toFixed(2)}@${z.focusX.toFixed(3)},${z.focusY.toFixed(3)}:${z.followCursor !== false ? 1 : 0}`,
 		)
 		.join("|");
 	const cLen = project.cursorSamples.length;

@@ -82,6 +82,7 @@ export interface ZoomRegion {
 	zoom: number;
 	focusX: number;
 	focusY: number;
+	followCursor?: boolean;
 }
 
 export interface SpeedRegion {

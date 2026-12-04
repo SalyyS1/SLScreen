@@ -150,6 +150,73 @@ export function evaluateOverlaysAt(
 	return overlays.filter((o) => timeMs >= o.startMs && timeMs <= o.endMs);
 }
 
+export function generateAutoZoomRegions(
+	samples: readonly CursorSample[],
+	durationMs: number,
+): ZoomRegion[] {
+	if (samples.length === 0 || durationMs < 500) return [];
+	const clicks: CursorSample[] = [];
+	let prevClicked = false;
+	for (const s of samples) {
+		if (s.clicked && !prevClicked) clicks.push(s);
+		prevClicked = s.clicked;
+	}
+	if (clicks.length === 0) return [];
+
+	const leadInMs = 420;
+	const holdAfterMs = 2600;
+	const mergeGapMs = 2400;
+	const nearbyDist = 0.18;
+	const defaultZoom = 1.8;
+
+	const regions: ZoomRegion[] = [];
+	for (let i = 0; i < clicks.length; i++) {
+		const click = clicks[i];
+		const startMs = Math.max(0, click.tMs - leadInMs);
+		const endMs = Math.min(durationMs, click.tMs + holdAfterMs);
+		if (endMs <= startMs + 300) continue;
+		const fx = Math.max(0.05, Math.min(0.95, click.normX));
+		const fy = Math.max(0.05, Math.min(0.95, click.normY));
+
+		const last = regions[regions.length - 1];
+		if (last && startMs <= last.endMs + mergeGapMs) {
+			const dist = Math.hypot(fx - last.focusX, fy - last.focusY);
+			if (dist <= nearbyDist) {
+				last.endMs = Math.max(last.endMs, endMs);
+				last.focusX = (last.focusX + fx) * 0.5;
+				last.focusY = (last.focusY + fy) * 0.5;
+				continue;
+			}
+			const handoff = Math.min(
+				Math.max(0, endMs - 300),
+				Math.max(last.startMs + 600, Math.max(0, click.tMs - 180)),
+			);
+			last.endMs = handoff;
+			regions.push({
+				id: `zoom-${handoff}-${i}`,
+				startMs: handoff,
+				endMs,
+				zoom: defaultZoom,
+				focusX: fx,
+				focusY: fy,
+				followCursor: true,
+			});
+			continue;
+		}
+
+		regions.push({
+			id: `zoom-${startMs}-${i}`,
+			startMs,
+			endMs,
+			zoom: defaultZoom,
+			focusX: fx,
+			focusY: fy,
+			followCursor: true,
+		});
+	}
+	return regions;
+}
+
 export function generateSmartPaceRegions(
 	samples: readonly CursorSample[],
 	zoomRegions: readonly ZoomRegion[],
@@ -679,8 +746,8 @@ export function renderStudioFrame(
 	if (spot > 0.01) {
 		const sx = activeCursor ? clampedX + activeCursor.normX * zoomedW : vidX + drawW * 0.5;
 		const sy = activeCursor ? clampedY + activeCursor.normY * zoomedH : vidY + drawH * 0.5;
-		const innerR = Math.round(105 * scaleFactor);
-		const outerR = Math.round(Math.max(drawW, drawH) * 0.52);
+		const innerR = Math.round(185 * scaleFactor);
+		const outerR = Math.round(Math.max(drawW, drawH) * 0.62);
 		const grad = ctx.createRadialGradient(sx, sy, innerR, sx, sy, outerR);
 		grad.addColorStop(0, "rgba(4, 12, 20, 0)");
 		grad.addColorStop(1, `rgba(4, 12, 20, ${spot.toFixed(3)})`);
@@ -778,36 +845,85 @@ export function renderStudioFrame(
 		}
 	}
 
-	// Auto-fitted timed caption pill
+	// Auto-fitted high-contrast Step-Badge Caption Bar
 	const caption = evaluateCaptionAt(project.captions, timeMs);
 	if (caption) {
-		let fontSize = Math.round((vp.isPortraitFollow ? 19 : 21) * scaleFactor);
+		const colonIdx = caption.indexOf(":");
+		const hasStepBadge = colonIdx > 0 && colonIdx <= 18 && colonIdx < caption.length - 1;
+		const badgeText = hasStepBadge ? caption.slice(0, colonIdx).trim() : "";
+		const bodyText = hasStepBadge ? caption.slice(colonIdx + 1).trim() : caption;
+
+		const baseFontSize = Math.round((vp.isPortraitFollow ? 20 : 22) * scaleFactor);
+		const badgeFontSize = Math.round((vp.isPortraitFollow ? 15 : 16) * scaleFactor);
+		const pillPadX = Math.round(16 * scaleFactor);
+		const badgePadX = Math.round(12 * scaleFactor);
+		const badgeGap = hasStepBadge ? Math.round(12 * scaleFactor) : 0;
+
+		let badgeW = 0;
+		if (hasStepBadge) {
+			ctx.font = `700 ${badgeFontSize}px system-ui, -apple-system, sans-serif`;
+			badgeW = Math.round(ctx.measureText(badgeText).width + badgePadX * 2);
+		}
+
+		let fontSize = baseFontSize;
 		ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
-		const maxTextW = canvasWidth * 0.82;
-		const measuredW = ctx.measureText(caption).width;
-		if (measuredW > maxTextW) {
-			fontSize = Math.max(12, Math.floor((fontSize * maxTextW) / measuredW));
+		const maxOuterW = canvasWidth - Math.round(36 * scaleFactor);
+		const maxBodyW = Math.max(120, maxOuterW - pillPadX * 2 - badgeW - badgeGap);
+		const measuredBodyW = ctx.measureText(bodyText).width;
+		if (measuredBodyW > maxBodyW) {
+			fontSize = Math.max(12, Math.floor((fontSize * maxBodyW) / measuredBodyW));
 			ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
 		}
-		const metrics = ctx.measureText(caption);
-		const pillPadX = Math.round(18 * scaleFactor);
-		const pillH = Math.round(40 * scaleFactor);
-		const pillW = Math.min(
-			canvasWidth - Math.round(36 * scaleFactor),
-			metrics.width + pillPadX * 2,
-		);
+		const finalBodyW = ctx.measureText(bodyText).width;
+		const pillH = Math.round(48 * scaleFactor);
+		const pillW = Math.min(maxOuterW, Math.round(pillPadX * 2 + badgeW + badgeGap + finalBodyW));
 		const pillX = Math.round((canvasWidth - pillW) / 2);
-		const pillY = canvasHeight - pillH - Math.round(24 * scaleFactor);
-		roundedRectPath(ctx, pillX, pillY, pillW, pillH, Math.round(12 * scaleFactor));
-		ctx.fillStyle = "rgba(7, 19, 28, 0.88)";
+		const pillY = canvasHeight - pillH - Math.round(22 * scaleFactor);
+
+		ctx.save();
+		ctx.shadowColor = "rgba(2, 8, 16, 0.62)";
+		ctx.shadowBlur = Math.round(18 * scaleFactor);
+		ctx.shadowOffsetY = Math.round(6 * scaleFactor);
+		roundedRectPath(ctx, pillX, pillY, pillW, pillH, Math.round(14 * scaleFactor));
+		ctx.fillStyle = "rgba(4, 15, 24, 0.95)";
 		ctx.fill();
-		ctx.strokeStyle = "rgba(34, 211, 238, 0.45)";
-		ctx.lineWidth = Math.max(1, Math.round(1.5 * scaleFactor));
+		ctx.restore();
+
+		roundedRectPath(ctx, pillX, pillY, pillW, pillH, Math.round(14 * scaleFactor));
+		ctx.strokeStyle = "rgba(34, 211, 238, 0.85)";
+		ctx.lineWidth = Math.max(1.5, 1.8 * scaleFactor);
 		ctx.stroke();
-		ctx.fillStyle = "#f0fdff";
-		ctx.textAlign = "center";
-		ctx.textBaseline = "middle";
-		ctx.fillText(caption, canvasWidth / 2, pillY + pillH / 2, pillW - pillPadX);
+
+		if (hasStepBadge) {
+			const badgeH = Math.round(30 * scaleFactor);
+			const bx = pillX + pillPadX;
+			const by = pillY + Math.round((pillH - badgeH) / 2);
+			roundedRectPath(ctx, bx, by, badgeW, badgeH, Math.round(9 * scaleFactor));
+			ctx.fillStyle = "#06b6d4";
+			ctx.fill();
+
+			ctx.font = `700 ${badgeFontSize}px system-ui, -apple-system, sans-serif`;
+			ctx.fillStyle = "#031824";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.fillText(badgeText, bx + badgeW / 2, by + badgeH / 2 + 0.5);
+
+			ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+			ctx.fillStyle = "#ffffff";
+			ctx.textAlign = "left";
+			ctx.textBaseline = "middle";
+			ctx.fillText(
+				bodyText,
+				bx + badgeW + badgeGap,
+				pillY + pillH / 2 + 0.5,
+				Math.max(40, pillW - pillPadX * 2 - badgeW - badgeGap),
+			);
+		} else {
+			ctx.fillStyle = "#ffffff";
+			ctx.textAlign = "center";
+			ctx.textBaseline = "middle";
+			ctx.fillText(bodyText, canvasWidth / 2, pillY + pillH / 2 + 0.5, pillW - pillPadX * 2);
+		}
 	}
 
 	ctx.restore();

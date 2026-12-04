@@ -205,11 +205,11 @@ describe("Cinema Spring & Deadzone Camera Engine", () => {
 		}
 	});
 
-	it("holds camera tripod-steady when cursor wiggles inside the comfort deadzone", () => {
+	it("holds camera tripod-steady when cursor has micro-tremor inside deadzone", () => {
 		const samples = [];
 		for (let t = 0; t <= 6000; t += 50) {
-			// Gentle +/- 0.05 wiggle around focus (0.55, 0.45) well inside deadzone
-			const wiggle = Math.sin(t / 250) * 0.05;
+			// Realistic +/- 0.012 (~20px) hand micro-tremor around (0.55, 0.45) stays locked out
+			const wiggle = Math.sin(t / 250) * 0.012;
 			samples.push({
 				tMs: t,
 				x: Math.round((0.55 + wiggle) * 1600),
@@ -220,7 +220,7 @@ describe("Cinema Spring & Deadzone Camera Engine", () => {
 			});
 		}
 		const track = buildCameraTrack(
-			[{ id: "z1", startMs: 0, endMs: 6000, zoom: 1.4, focusX: 0.55, focusY: 0.45 }],
+			[{ id: "z1", startMs: 0, endMs: 6000, zoom: 1.8, focusX: 0.55, focusY: 0.45 }],
 			samples,
 			6000,
 			1600,
@@ -234,6 +234,44 @@ describe("Cinema Spring & Deadzone Camera Engine", () => {
 		const b = sampleCameraAt(track, 5000);
 		expect(Math.abs(b.viewLeft - a.viewLeft)).toBeLessThan(1e-4);
 		expect(Math.abs(b.viewTop - a.viewTop)).toBeLessThan(1e-4);
+	});
+
+	it("follows cursor smoothly across distant UI targets inside a zoom region", () => {
+		const samples = [];
+		for (let t = 0; t <= 5000; t += 33) {
+			const k = t <= 1200 ? 0 : t >= 2600 ? 1 : (t - 1200) / 1400;
+			const nx = 0.22 + (0.82 - 0.22) * k;
+			const ny = 0.32 + (0.14 - 0.32) * k;
+			samples.push({
+				tMs: t,
+				x: Math.round(nx * 1600),
+				y: Math.round(ny * 900),
+				normX: nx,
+				normY: ny,
+				clicked: false,
+			});
+		}
+		const track = buildCameraTrack(
+			[{ id: "z1", startMs: 0, endMs: 5000, zoom: 1.85, focusX: 0.22, focusY: 0.32 }],
+			samples,
+			5000,
+			1600,
+			900,
+			1600,
+			900,
+			false,
+			"balanced",
+		);
+		const early = sampleCameraAt(track, 1000);
+		const late = sampleCameraAt(track, 3600);
+		const earlyCx = early.viewLeft + early.viewW * 0.5;
+		const lateCx = late.viewLeft + late.viewW * 0.5;
+		expect(lateCx - earlyCx).toBeGreaterThan(0.35);
+		// Cursor at (0.82, 0.14) stays comfortably framed inside zoomed viewport
+		expect(0.82).toBeGreaterThanOrEqual(late.viewLeft + late.viewW * 0.08);
+		expect(0.82).toBeLessThanOrEqual(late.viewLeft + late.viewW * 0.92);
+		expect(0.14).toBeGreaterThanOrEqual(late.viewTop);
+		expect(0.14).toBeLessThanOrEqual(late.viewTop + late.viewH * 0.92);
 	});
 
 	it("zooms along a straight optical ray with zero parabolic sideways swerve", () => {

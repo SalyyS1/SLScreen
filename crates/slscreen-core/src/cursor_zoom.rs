@@ -96,7 +96,7 @@ pub fn generate_auto_zoom_regions(samples: &[CursorSample], duration_ms: u64) ->
     const HOLD_AFTER_MS: u64 = 2600;
     const MERGE_GAP_MS: u64 = 2400;
     const NEARBY_DIST_THRESHOLD: f64 = 0.18;
-    const DEFAULT_ZOOM: f64 = 1.45;
+    const DEFAULT_ZOOM: f64 = 1.80;
 
     let mut regions: Vec<ZoomRegion> = Vec::new();
     for click in clicks {
@@ -301,7 +301,7 @@ mod tests {
         ];
         let regions = generate_auto_zoom_regions(&samples, 15_000);
         assert_eq!(regions.len(), 3);
-        assert!((regions[0].zoom - 1.45).abs() < 1e-6);
+        assert!((regions[0].zoom - 1.80).abs() < 1e-6);
         assert_eq!(regions[0].start_ms, 580);
         assert_eq!(regions[0].end_ms, regions[1].start_ms);
         assert!((regions[0].focus_x - 0.24).abs() < 1e-6);

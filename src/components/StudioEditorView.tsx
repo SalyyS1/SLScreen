@@ -26,6 +26,7 @@ import {
 	formatChaptersBlock,
 	renderStudioFrame,
 	resolveOutputDimensions,
+	sampleCursorAt,
 } from "../lib/compositor";
 import {
 	type ExportFormat,
@@ -229,6 +230,7 @@ export function StudioEditorView({
 	const addZoomAtPlayhead = () => {
 		const startMs = Math.max(0, Math.round(currentMs));
 		const endMs = Math.min(project.durationMs, startMs + 2200);
+		const cur = sampleCursorAt(project.cursorSamples, startMs);
 		commitChange({
 			...project,
 			zoomRegions: [
@@ -237,9 +239,10 @@ export function StudioEditorView({
 					id: `zoom-${Date.now()}`,
 					startMs,
 					endMs: Math.max(startMs + 600, endMs),
-					zoom: 1.45,
-					focusX: 0.5,
-					focusY: 0.5,
+					zoom: 1.8,
+					focusX: cur ? cur.normX : 0.5,
+					focusY: cur ? cur.normY : 0.5,
+					followCursor: true,
 				},
 			],
 		});
@@ -402,12 +405,20 @@ export function StudioEditorView({
 				<video
 					ref={videoRef}
 					src={mediaFileUrl(project.videoPath)}
+					preload="auto"
 					crossOrigin="anonymous"
 					style={{ display: "none" }}
 					onLoadedMetadata={(e) => {
 						const v = e.currentTarget;
 						if (Number.isFinite(v.duration) && v.duration > 0) {
 							const durMs = Math.round(v.duration * 1000);
+							const initialSec = Math.min(
+								Math.max(0.05, project.trimStartMs / 1000),
+								Math.max(0.05, v.duration - 0.05),
+							);
+							if (v.paused && Math.abs(v.currentTime - initialSec) > 0.02) {
+								v.currentTime = initialSec;
+							}
 							if (Math.abs(durMs - project.durationMs) > 400) {
 								onChangeProject({
 									...project,

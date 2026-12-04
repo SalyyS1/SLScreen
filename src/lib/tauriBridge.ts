@@ -15,7 +15,7 @@ import type {
 	StyleAppearance,
 	TeleprompterState,
 } from "../types";
-import { generateSmartPaceRegions } from "./compositor";
+import { generateAutoZoomRegions, generateSmartPaceRegions } from "./compositor";
 import { BUILT_IN_STUDIO_PRESETS, DEFAULT_APPEARANCE } from "./presets";
 
 const SHARES_STORAGE_KEY = "slscreen-shares-v21";
@@ -63,7 +63,7 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.2.0",
+			version: "2.3.0",
 			engine: "Rust + Tauri v2 + Windows Graphics Capture",
 			hasNativeWgc: true,
 			repository: "https://github.com/SalyyS1/SLScreen",
@@ -165,7 +165,10 @@ export async function removeProject(id: string): Promise<boolean> {
 }
 
 export async function regenerateAutoZoom(project: StudioProject): Promise<StudioProject> {
-	if (!isTauriRuntime()) return project;
+	if (!isTauriRuntime()) {
+		const regions = generateAutoZoomRegions(project.cursorSamples, project.durationMs);
+		return { ...project, zoomRegions: regions };
+	}
 	const updated = await invoke<StudioProject>("regenerate_auto_zoom", { project });
 	return normalizeProject(updated);
 }
