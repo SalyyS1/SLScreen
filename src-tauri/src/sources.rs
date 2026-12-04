@@ -299,12 +299,9 @@ mod imp {
             for i in 0..count {
                 let mut caps: WAVEINCAPSW = zeroed();
                 if waveInGetDevCapsW(i as usize, &mut caps, size_of::<WAVEINCAPSW>() as UINT) == 0 {
-                    let end = caps
-                        .szPname
-                        .iter()
-                        .position(|&c| c == 0)
-                        .unwrap_or(caps.szPname.len());
-                    let name = OsString::from_wide(&caps.szPname[..end])
+                    let pname = caps.szPname;
+                    let end = pname.iter().position(|&c| c == 0).unwrap_or(pname.len());
+                    let name = OsString::from_wide(&pname[..end])
                         .to_string_lossy()
                         .trim()
                         .to_string();
