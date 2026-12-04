@@ -539,6 +539,9 @@ impl RecorderManager {
             format!("{} - {stamp}", req.source_name.trim())
         };
 
+        let rec_width = req.bounds.width.max(2) as u32;
+        let rec_height = req.bounds.height.max(2) as u32;
+
         *guard = Some(ActiveSession {
             child,
             stdin,
@@ -554,8 +557,8 @@ impl RecorderManager {
             webcam_path,
             title,
             bounds: req.bounds,
-            width: req.bounds.width.max(2) as u32,
-            height: req.bounds.height.max(2) as u32,
+            width: rec_width,
+            height: rec_height,
         });
 
         let _ = app.emit(
