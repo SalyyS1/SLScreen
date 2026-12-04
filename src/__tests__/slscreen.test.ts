@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { STRINGS } from "../i18n/strings";
+import { detectDefaultLocale, STRINGS } from "../i18n/strings";
 import { buildCameraTrack, sampleCameraAt } from "../lib/cameraSpring";
 import {
 	canvasPointToSourceNorm,
@@ -42,6 +44,20 @@ describe("i18n bilingual parity and ASCII punctuation rules", () => {
 			expect(banned.test(viVal)).toBe(false);
 			expect(banned.test(enVal)).toBe(false);
 		}
+	});
+
+	it("defaults to English out of the box and keeps GitHub Pages docs clean of banned characters", () => {
+		expect(detectDefaultLocale()).toBe("en");
+		const banned = /[\u2013\u2014\u{1F300}-\u{1FAFF}]/u;
+		for (const rel of ["README.md", "docs/index.html", "docs/app.js", "docs/styles.css"]) {
+			const txt = readFileSync(resolve(process.cwd(), rel), "utf8");
+			expect(txt.length).toBeGreaterThan(200);
+			expect(banned.test(txt)).toBe(false);
+		}
+		const html = readFileSync(resolve(process.cwd(), "docs/index.html"), "utf8");
+		expect(html).toContain('lang="en"');
+		expect(html).toContain("./studio/");
+		expect(html).toContain("SLScreen_2.6.0_x64-setup.exe");
 	});
 });
 

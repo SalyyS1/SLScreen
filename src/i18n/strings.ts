@@ -39,8 +39,18 @@ export const STRINGS = {
 		arrowBadge: "Mũi tên",
 		highlightBadge: "Dạ quang",
 		noteBadge: "Ghi chú",
-		hotkeyHint: "Phím tắt: Ctrl+Shift+M Thanh nổi | Ctrl+Shift+D Bút vẽ | Ctrl+Shift+X Click xuyên",
-		doubleClickToRecord: "Nhấp đúp vào màn hình hoặc cửa sổ để quay nhanh",
+		hotkeyHint:
+			"Phím tắt: Ctrl+Shift+R Quay/Dừng | Ctrl+Shift+M Thanh nổi | Ctrl+Shift+D Bút vẽ | Ctrl+Shift+X Click xuyên",
+		doubleClickToRecord: "Nhấp đúp vào màn hình/cửa sổ để quay hoặc kéo thả tệp MP4/WebM vào đây",
+		selectedZoomTitle: "Vùng Zoom đang chọn",
+		zoomLevelLabel: "Độ phóng đại",
+		followCursorLabel: "Bám theo con trỏ chuột",
+		selectedSpeedTitle: "Vùng tốc độ đang chọn",
+		selectedCaptionTitle: "Phụ đề đang chọn",
+		deleteItemBtn: "Xóa mục này",
+		dropVideoHint: "Thả tệp video MP4 / WebM / MOV vào đây để mở ngay trong Phòng dựng",
+		webCaptureReadyBadge: "Web Studio (Trình duyệt)",
+		langToggleHint: "Đổi ngôn ngữ (English / Tiếng Việt)",
 		importVideoBtn: "Nhập video",
 		themeLight: "Crystal Aqua Sáng",
 		themeDark: "Deep Ocean Tối",
@@ -241,8 +251,18 @@ export const STRINGS = {
 		highlightBadge: "Highlight",
 		noteBadge: "Note",
 		hotkeyHint:
-			"Hotkeys: Ctrl+Shift+M Compact Bar | Ctrl+Shift+D Draw & Notes | Ctrl+Shift+X Click-Through",
-		doubleClickToRecord: "Double-click a display or window to start recording right away",
+			"Hotkeys: Ctrl+Shift+R Record/Stop | Ctrl+Shift+M Compact Bar | Ctrl+Shift+D Draw & Notes | Ctrl+Shift+X Click-Through",
+		doubleClickToRecord:
+			"Double-click a display or window to record, or drop an MP4/WebM file here",
+		selectedZoomTitle: "Selected Zoom Region",
+		zoomLevelLabel: "Zoom Strength",
+		followCursorLabel: "Follow Mouse Cursor",
+		selectedSpeedTitle: "Selected Speed Region",
+		selectedCaptionTitle: "Selected Caption",
+		deleteItemBtn: "Delete Item",
+		dropVideoHint: "Drop an MP4 / WebM / MOV video file here to open it in Studio Editor",
+		webCaptureReadyBadge: "Web Studio (Browser)",
+		langToggleHint: "Switch language (English / Vietnamese)",
 		importVideoBtn: "Import Video",
 		themeLight: "Crystal Aqua Light",
 		themeDark: "Deep Ocean Dark",
@@ -415,9 +435,6 @@ export function detectDefaultLocale(): Locale {
 		if (saved === "vi" || saved === "en") return saved;
 	} catch {
 		// ignore storage errors
-	}
-	if (typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("vi")) {
-		return "vi";
 	}
 	return "en";
 }

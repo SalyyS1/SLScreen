@@ -46,6 +46,7 @@ interface CaptureViewProps {
 	onOpenProject: (project: StudioProject) => void;
 	onDeleteProject: (id: string) => void;
 	onImportVideo: () => void;
+	onDropVideoFile: (file: File) => void;
 	onLoadSampleDemo: () => void;
 	sampleBusy: boolean;
 	onToggleTeleprompter: () => void;
@@ -79,6 +80,7 @@ export function CaptureView({
 	onOpenProject,
 	onDeleteProject,
 	onImportVideo,
+	onDropVideoFile,
 	onLoadSampleDemo,
 	sampleBusy,
 	onToggleTeleprompter,
@@ -97,6 +99,7 @@ export function CaptureView({
 	const [captureKeystrokes, setCaptureKeystrokes] = useState(true);
 	const [hideDesktopIcons, setHideDesktopIcons] = useState(false);
 	const [countdown3s, setCountdown3s] = useState(true);
+	const [dragOver, setDragOver] = useState(false);
 
 	useEffect(() => {
 		if (!selected && inventory.displays.length > 0) {
@@ -161,8 +164,42 @@ export function CaptureView({
 	const finalizingPct = finalizingProgress?.percent ?? 12;
 
 	return (
-		<div className="main-scroll">
+		<section
+			aria-label={t("tabCapture")}
+			className="main-scroll"
+			onDragOver={(e) => {
+				e.preventDefault();
+				if (!busy) setDragOver(true);
+			}}
+			onDragLeave={(e) => {
+				if (e.currentTarget === e.target) setDragOver(false);
+			}}
+			onDrop={(e) => {
+				e.preventDefault();
+				setDragOver(false);
+				if (busy) return;
+				const file = e.dataTransfer.files?.[0];
+				if (file && (file.type.startsWith("video/") || /\.(mp4|webm|mov|mkv)$/i.test(file.name))) {
+					onDropVideoFile(file);
+				}
+			}}
+		>
 			<div style={{ maxWidth: 1440, margin: "0 auto" }}>
+				{dragOver ? (
+					<div
+						className="card"
+						style={{
+							marginBottom: 14,
+							borderColor: "var(--accent)",
+							background: "var(--accent-soft)",
+							textAlign: "center",
+							fontWeight: 600,
+							fontSize: 13,
+						}}
+					>
+						{t("dropVideoHint")}
+					</div>
+				) : null}
 				{recordingState === "finalizing" ? (
 					<div className="modal-backdrop" role="dialog" aria-modal="true">
 						<div className="modal-card" style={{ maxWidth: 520, gap: 14 }}>
@@ -651,6 +688,6 @@ export function CaptureView({
 					</aside>
 				</div>
 			</div>
-		</div>
+		</section>
 	);
 }

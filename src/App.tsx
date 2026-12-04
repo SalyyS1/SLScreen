@@ -14,6 +14,8 @@ import {
 	deleteStylePreset,
 	getAppInfo,
 	getCaptureInventory,
+	importBrowserVideoFile,
+	isTauriRuntime,
 	listenProjectReady,
 	listenRecordingStatus,
 	listProjects,
@@ -94,6 +96,21 @@ export function App() {
 			// ignore
 		}
 	}, [locale]);
+
+	useEffect(() => {
+		const onStorage = (ev: StorageEvent) => {
+			if (ev.key === "slscreen-locale" && (ev.newValue === "en" || ev.newValue === "vi")) {
+				setLocale(ev.newValue);
+			} else if (
+				ev.key === "slscreen-theme" &&
+				(ev.newValue === "light" || ev.newValue === "dark")
+			) {
+				setTheme(ev.newValue);
+			}
+		};
+		window.addEventListener("storage", onStorage);
+		return () => window.removeEventListener("storage", onStorage);
+	}, []);
 
 	const refreshAll = useCallback(async () => {
 		const [info, inv, projs, loadedPresets] = await Promise.all([
@@ -254,6 +271,18 @@ export function App() {
 		}
 	};
 
+	const handleDropVideoFile = async (file: File) => {
+		setErrorText(null);
+		try {
+			const imported = await importBrowserVideoFile(file);
+			setProjects((prev) => [imported, ...prev]);
+			setActiveProject(imported);
+			setTab("editor");
+		} catch (err) {
+			setErrorText(err instanceof Error ? err.message : String(err));
+		}
+	};
+
 	const handleAutoZoom = async () => {
 		if (!activeProject) return;
 		const next = await regenerateAutoZoom(activeProject);
@@ -295,10 +324,14 @@ export function App() {
 		<div className="app-shell">
 			<header className="topbar">
 				<div className="brand-group">
-					<img className="brand-icon" src="/openscreen.png" alt="SLScreen" />
+					<img className="brand-icon" src="./openscreen.png" alt="SLScreen" />
 					<span className="brand-title">SLScreen</span>
 					<span className="badge-pill">
-						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.5.0"}`}
+						{appInfo?.hasNativeWgc
+							? t("nativeReady")
+							: isTauriRuntime()
+								? `v${appInfo?.version ?? "2.6.0"}`
+								: t("webCaptureReadyBadge")}
 					</span>
 					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>
 				</div>
@@ -349,11 +382,11 @@ export function App() {
 					<button
 						type="button"
 						className="btn btn-sm"
-						onClick={() => setLocale((l) => (l === "vi" ? "en" : "vi"))}
-						title="Language"
+						onClick={() => setLocale((l) => (l === "en" ? "vi" : "en"))}
+						title={t("langToggleHint")}
 					>
 						<Globe size={14} />
-						{locale.toUpperCase()}
+						{locale === "en" ? "EN | VI" : "VI | EN"}
 					</button>
 					<button
 						type="button"
@@ -411,6 +444,7 @@ export function App() {
 						if (activeProject?.id === id) setActiveProject(null);
 					}}
 					onImportVideo={() => void handleImportVideo()}
+					onDropVideoFile={(file) => void handleDropVideoFile(file)}
 					onLoadSampleDemo={() => void handleLoadSampleDemo()}
 					sampleBusy={sampleBusy}
 					onToggleTeleprompter={() => void toggleTeleprompterWindow()}

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLScreen v2.6.0 - Native Rust Screen Recorder, Live Annotator &amp; Demo Studio</title>
+  <meta
+    name="description"
+    content="SLScreen is an ultra-lightweight native Rust + Tauri v2 screen recorder, live screen annotator, 120Hz cursor-follow demo studio, and 1-click publisher (~3.1 MB Windows installer, MIT)."
+  />
+  <link rel="icon" type="image/png" href="./openscreen.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <img src="./openscreen.png" alt="SLScreen" width="28" height="28" />
+        <span>SLScreen</span>
+        <span class="ver-pill">v2.6.0</span>
+      </a>
+      <nav class="nav-links" aria-label="Main Navigation">
+        <a href="#playground-draw" data-i18n="navDraw">Live Draw &amp; HUD</a>
+        <a href="#playground-camera" data-i18n="navCamera">120Hz Camera</a>
+        <a href="#estimator" data-i18n="navTools">Calculators</a>
+        <a href="#shortcuts" data-i18n="navShortcuts">Hotkeys</a>
+        <a href="./studio/" class="nav-studio-link" data-i18n="navWebStudio">Web Studio</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" id="btn-lang" class="btn btn-sm" title="Switch language">EN | VI</button>
+        <button type="button" id="btn-theme" class="btn btn-sm" title="Toggle theme" data-i18n="themeBtn">Light</button>
+        <a
+          class="btn btn-primary btn-sm"
+          href="https://github.com/SalyyS1/SLScreen/releases/download/v2.6.0/SLScreen_2.6.0_x64-setup.exe"
+          data-i18n="navDownload"
+        >Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <div class="eyebrow" data-i18n="heroEyebrow">NATIVE RUST + TAURI V2 + WINDOWS GRAPHICS CAPTURE - MIT LICENSE</div>
+      <h1 data-i18n="heroTitle">60 FPS Screen Recorder, Live Screen Annotator &amp; 120Hz Demo Studio in ~3.1 MB.</h1>
+      <p class="lead" data-i18n="heroLead">
+        Built in Rust + C++20 static WGC with zero Electron bloat. Record from a capture-hidden compact floating toolbar, draw highlights and sticky notes on screen with global hotkeys, apply 120Hz cursor-follow zoom, export streaming MP4 with audio, or launch the full Web Studio directly in your browser.
+      </p>
+
+      <div class="cta-row">
+        <a
+          class="btn btn-primary"
+          href="https://github.com/SalyyS1/SLScreen/releases/download/v2.6.0/SLScreen_2.6.0_x64-setup.exe"
+          data-i18n="ctaInstaller"
+        >Download Windows Installer (~3.1 MB)</a>
+        <a
+          class="btn"
+          href="https://github.com/SalyyS1/SLScreen/releases/download/v2.6.0/SLScreen-portable.exe"
+          data-i18n="ctaPortable"
+        >Portable Single .exe (~10.4 MB)</a>
+        <a class="btn btn-accent-outline" href="./studio/" data-i18n="ctaWebStudio">Launch Live Web Studio (Browser)</a>
+        <a class="btn" href="https://github.com/SalyyS1/SLScreen" target="_blank" rel="noopener noreferrer" data-i18n="ctaGithub">GitHub Source (MIT)</a>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat1Label">Windows x64 Installer</div>
+          <div class="stat-value">~3.1 MB</div>
+          <div class="stat-sub" data-i18n="stat1Sub">Down from ~320 MB Electron; auto-uninstalls older builds</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat2Label">Capture Engine</div>
+          <div class="stat-value">60 FPS WGC</div>
+          <div class="stat-sub" data-i18n="stat2Sub">Fragmented MP4 recovery + async 90s finalizer + audio</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat3Label">Optical Zoom Engine</div>
+          <div class="stat-value">120 Hz</div>
+          <div class="stat-sub" data-i18n="stat3Sub">Critically-damped cursor-follow spring + 9:16 Reels cam</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat4Label">Privacy &amp; License</div>
+          <div class="stat-value">0% Telemetry</div>
+          <div class="stat-sub" data-i18n="stat4Sub">100% local processing, open-source MIT License</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="playground-draw" class="panel-section">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="drawTitle">Interactive Demo 1: Live Screen Annotation &amp; Compact Floating HUD</h2>
+          <p class="sub" data-i18n="drawSub">
+            Test SLScreen's capture-excluded floating toolbar right here. Pick any tool (or press keys 1-7), draw arrows, highlighter strokes, step numbers, or sticky notes on the canvas below, and toggle Click-Through mode.
+          </p>
+        </div>
+        <span class="badge-mono">Ctrl+Shift+D / Ctrl+Shift+X</span>
+      </div>
+
+      <div class="demo-stage">
+        <div class="draw-canvas-shell">
+          <canvas id="draw-demo-canvas" width="1080" height="520"></canvas>
+          <div id="draw-note-box" class="floating-note-input hidden">
+            <input type="text" id="draw-note-input" placeholder="Type sticky note and press Enter..." />
+          </div>
+          <div id="draw-passthrough-banner" class="stage-pill hidden" data-i18n="drawPassBanner">
+            Click-Through Active: drawings stay pinned while mouse interacts with the app underneath
+          </div>
+        </div>
+
+        <div class="sim-hud-wrap">
+          <div class="sim-hud-subbar" id="sim-hud-tools">
+            <button type="button" class="hud-chip active" data-tool="pen" data-i18n="toolPen">1. Pen</button>
+            <button type="button" class="hud-chip" data-tool="highlighter" data-i18n="toolHighlighter">2. Highlight</button>
+            <button type="button" class="hud-chip" data-tool="arrow" data-i18n="toolArrow">3. Arrow</button>
+            <button type="button" class="hud-chip" data-tool="rect" data-i18n="toolRect">4. Box</button>
+            <button type="button" class="hud-chip" data-tool="step" data-i18n="toolStep">5. Step #</button>
+            <button type="button" class="hud-chip" data-tool="note" data-i18n="toolNote">6. Sticky Note</button>
+            <button type="button" class="hud-chip" data-tool="laser" data-i18n="toolLaser">7. Laser</button>
+            <span class="hud-sep"></span>
+            <div class="color-dots" id="sim-hud-colors">
+              <button type="button" class="color-dot active" data-color="#ff3b5c" style="background:#ff3b5c" aria-label="Red"></button>
+              <button type="button" class="color-dot" data-color="#facc15" style="background:#facc15" aria-label="Yellow"></button>
+              <button type="button" class="color-dot" data-color="#22d3ee" style="background:#22d3ee" aria-label="Cyan"></button>
+              <button type="button" class="color-dot" data-color="#4ade80" style="background:#4ade80" aria-label="Green"></button>
+              <button type="button" class="color-dot" data-color="#c084fc" style="background:#c084fc" aria-label="Purple"></button>
+              <button type="button" class="color-dot" data-color="#ffffff" style="background:#ffffff" aria-label="White"></button>
+            </div>
+            <span class="hud-sep"></span>
+            <button type="button" id="sim-btn-pass" class="hud-chip" data-i18n="btnPassthrough">Click-Through</button>
+            <button type="button" id="sim-btn-undo" class="hud-chip" data-i18n="btnUndo">Undo</button>
+            <button type="button" id="sim-btn-clear" class="hud-chip" data-i18n="btnClear">Clear</button>
+          </div>
+          <div class="sim-hud-pill">
+            <span class="rec-dot"></span>
+            <span class="hud-clock" id="sim-hud-clock">00:14</span>
+            <span class="hud-sep"></span>
+            <span class="hud-status-note" data-i18n="hudHiddenNote">Capture-Hidden HUD (WDA_EXCLUDEFROMCAPTURE)</span>
+            <span class="hud-sep"></span>
+            <a class="hud-cta" href="./studio/" data-i18n="hudTryStudio">Open Full Studio</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="playground-camera" class="panel-section">
+      <div class="section-head">
+        <div>
+          <h2 data-i18n="camTitle">Interactive Demo 2: 120Hz Optical Cursor-Follow Zoom &amp; 9:16 Reels</h2>
+          <p class="sub" data-i18n="camSub">
+            Click anywhere on the simulated desktop canvas to trigger a smooth critically-damped camera glide, or toggle Auto-Tour, 9:16 vertical mode, spring feel, Spotlight Dimmer, and Privacy Blur.
+          </p>
+        </div>
+        <span class="badge-mono">120Hz Critically-Damped Spring</span>
+      </div>
+
+      <div class="cam-controls">
+        <div class="ctrl-group">
+          <span class="ctrl-label" data-i18n="camAspectLabel">Aspect</span>
+          <button type="button" class="chip active" data-aspect="16:9">16:9 Landscape</button>
+          <button type="button" class="chip" data-aspect="9:16">9:16 Reels / Shorts</button>
+        </div>
+        <div class="ctrl-group">
+          <span class="ctrl-label" data-i18n="camSpringLabel">Spring</span>
+          <button type="button" class="chip" data-spring="gentle" data-i18n="springGentle">Gentle</button>
+          <button type="button" class="chip active" data-spring="balanced" data-i18n="springBalanced">Balanced</button>
+          <button type="button" class="chip" data-spring="snappy" data-i18n="springSnappy">Snappy</button>
+        </div>
+        <div class="ctrl-group">
+          <button type="button" id="cam-btn-tour" class="chip active" data-i18n="camAutoTour">Auto-Tour: ON</button>
+          <button type="button" id="cam-btn-blur" class="chip active" data-i18n="camBlurToggle">Privacy Blur: ON</button>
+          <label class="slider-inline">
+            <span data-i18n="camSpotLabel">Spotlight</span>
+            <input type="range" id="cam-spot-range" min="0" max="65" value="24" />
+          </label>
+        </div>
+      </div>
+
+      <div class="cam-canvas-wrap">
+        <canvas id="camera-demo-canvas" width="1080" height="540"></canvas>
+      </div>
+    </section>
+
+    <section id="estimator" class="two-col">
+      <div class="panel-section">
+        <h2 data-i18n="estTitle">Export Size &amp; Quick Publish CDN Estimator</h2>
+        <p class="sub" data-i18n="estSub">
+          Estimate disk-streaming MP4 or GIF89a export sizes and verify compatibility with Catbox, Litterbox, and Discord/GitHub upload caps.
+        </p>
+
+        <div class="form-row">
+          <label>
+            <span data-i18n="estDuration">Recording Length</span>:
+            <strong id="est-dur-label" class="mono">3m 00s</strong>
+          </label>
+          <input type="range" id="est-dur" min="15" max="1800" step="15" value="180" />
+        </div>
+
+        <div class="form-grid">
+          <div class="ctrl-group">
+            <span class="ctrl-label" data-i18n="estProfile">Preset</span>
+            <button type="button" class="chip active" data-profile="1080p60">1080p60 (12 Mbps)</button>
+            <button type="button" class="chip" data-profile="720p30">720p30 (5 Mbps)</button>
+            <button type="button" class="chip" data-profile="discord">Discord 720p (2.5 Mbps)</button>
+            <button type="button" class="chip" data-profile="gif">README GIF 15fps</button>
+          </div>
+        </div>
+
+        <div class="est-result">
+          <div>
+            <div class="stat-label" data-i18n="estOutSize">Estimated Output Size</div>
+            <div class="stat-value" id="est-size-mb">270.0 MB</div>
+            <div class="stat-sub" id="est-frames-sub">10,800 frames - StreamTarget RAM &lt; 16 MB</div>
+          </div>
+          <div class="cdn-badges" id="est-cdn-badges"></div>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2 data-i18n="teleTitle">Smart Teleprompter Speaking Timer</h2>
+        <p class="sub" data-i18n="teleSub">
+          Draft your demo narration in English or Vietnamese to check exact speaking time at 130 WPM before launching the capture-hidden Teleprompter window.
+        </p>
+        <textarea id="tele-input" class="tele-textarea" rows="6">1. Hook (0:00 - 0:08)
+Show the final result first and state what problem your project solves in one clear sentence.
+
+2. Live Walkthrough (0:08 - 0:45)
+Highlight key buttons with Ctrl+Shift+D, drop a numbered step badge, and let 120Hz Auto-Zoom guide the viewer.
+
+3. Wrap-up (0:45 - 0:60)
+Share the public link or QR code straight from Quick Publish.</textarea>
+        <div class="tele-meter">
+          <span><strong id="tele-words">0</strong> <span data-i18n="teleWords">words</span></span>
+          <span><strong id="tele-time">~0s</strong> @ 130 WPM</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="shortcuts" class="two-col">
+      <div class="panel-section">
+        <h2 data-i18n="keysTitle">Global &amp; Studio Keyboard Shortcuts</h2>
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th data-i18n="thKey">Shortcut</th>
+              <th data-i18n="thAction">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>Ctrl + Shift + R</code></td><td data-i18n="hkRecord">Start or Stop recording from any window (auto-opens Studio Editor on stop)</td></tr>
+            <tr><td><code>Ctrl + Shift + M</code></td><td data-i18n="hkHud">Collapse to OpenScreen-style Compact Floating HUD Bar</td></tr>
+            <tr><td><code>Ctrl + Shift + D</code></td><td data-i18n="hkDraw">Toggle Live On-Screen Draw, Highlighter &amp; Sticky Notes overlay</td></tr>
+            <tr><td><code>Ctrl + Shift + X</code></td><td data-i18n="hkPass">Toggle Click-Through (keep drawn marks visible while clicking apps)</td></tr>
+            <tr><td><code>1 - 7</code></td><td data-i18n="hkTools">Switch Pen, Highlighter, Arrow, Box, Step #, Sticky Note, Laser</td></tr>
+            <tr><td><code>Space / Delete</code></td><td data-i18n="hkEditor">Play/Pause preview or delete selected Zoom / Overlay / Caption / Speed pill</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel-section">
+        <h2 data-i18n="cmpTitle">Electron vs SLScreen Native Rust</h2>
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th data-i18n="thMetric">Metric</th>
+              <th data-i18n="thLegacy">Legacy Electron</th>
+              <th>SLScreen v2.6.0</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td data-i18n="mInstaller">Windows x64 Installer</td><td>~320 MB</td><td><strong>~3.1 MB</strong></td></tr>
+            <tr><td data-i18n="mPortable">Single-File Portable</td><td>Not available</td><td><strong>~10.4 MB</strong></td></tr>
+            <tr><td data-i18n="mColdStart">Cold Startup</td><td>2.5 - 4.0 s</td><td><strong>&lt; 0.5 s</strong></td></tr>
+            <tr><td data-i18n="mLongExport">3-30 Min Export RAM</td><td>Full buffer in JS heap</td><td><strong>&lt; 16 MB (StreamTarget)</strong></td></tr>
+            <tr><td data-i18n="mUpgrade">Auto-Uninstall Older Build</td><td>Manual</td><td><strong>NSIS Pre-Install Hook</strong></td></tr>
+            <tr><td data-i18n="mBrowser">Cross-Platform Web Mode</td><td>Desktop only</td><td><strong>Full Web Studio (Browser)</strong></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel-section">
+      <h2 data-i18n="devTitle">Build &amp; Verify From Source</h2>
+      <p class="sub" data-i18n="devSub">Open-source MIT codebase with automated frontend Vitest checks, Rust slscreen-core unit tests, and static C++20 WGC capture helper.</p>
+      <pre class="code-block"><code>git clone https://github.com/SalyyS1/SLScreen.git
+cd SLScreen
+pnpm install
+pnpm run lint &amp;&amp; pnpm exec tsc --noEmit &amp;&amp; pnpm test
+cargo test --manifest-path crates/slscreen-core/Cargo.toml
+# Windows x64 full bundle (C++20 WGC helper + Tauri NSIS installer):
+node scripts/build-windows-wgc-helper.mjs &amp;&amp; pnpm tauri build --bundles nsis</code></pre>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>SLScreen v2.6.0 - MIT License - Copyright (c) 2026 SalyyS1, Siddharth Vaddem &amp; OpenScreen contributors</span>
+      <div class="footer-links">
+        <a href="./studio/">Web Studio</a>
+        <a href="https://github.com/SalyyS1/SLScreen/releases">Releases</a>
+        <a href="https://github.com/SalyyS1/SLScreen">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

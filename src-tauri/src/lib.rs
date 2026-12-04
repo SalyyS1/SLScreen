@@ -495,6 +495,34 @@ pub fn run() {
                     }
                 });
             }
+            if let Ok(sc_rec) = "CommandOrControl+Shift+R".parse::<Shortcut>() {
+                let _ = app.global_shortcut().on_shortcut(sc_rec, |handle, _sc, ev| {
+                    if ev.state() == ShortcutState::Pressed {
+                        let recorder = handle.state::<RecorderManager>();
+                        if recorder.is_recording() {
+                            let app_for_stop = handle.clone();
+                            tauri::async_runtime::spawn(async move {
+                                let app_inner = app_for_stop.clone();
+                                let res = tauri::async_runtime::spawn_blocking(move || {
+                                    let rec = app_inner.state::<RecorderManager>();
+                                    let idx = projects_path(&app_inner);
+                                    rec.stop(&app_inner, &idx)
+                                })
+                                .await;
+                                if let Ok(Ok(project)) = res {
+                                    let media = app_for_stop.state::<MediaServer>();
+                                    allow_project_files(&app_for_stop, &media, &project);
+                                    let _ = restore_main_window(&app_for_stop, true);
+                                    let _ = app_for_stop.emit("project-ready", &project);
+                                }
+                            });
+                        } else {
+                            let _ = open_compact_hud(handle, true);
+                            let _ = handle.emit("hud-quick-record", ());
+                        }
+                    }
+                });
+            }
 
             if let Some(icon) = app.default_window_icon().cloned() {
                 let _ = TrayIconBuilder::new()

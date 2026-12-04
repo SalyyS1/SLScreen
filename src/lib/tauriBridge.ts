@@ -7,6 +7,7 @@ import type {
 	AnnotationVisibility,
 	AppInfo,
 	CaptureInventory,
+	CursorSample,
 	LitterboxExpiryId,
 	PublishConfig,
 	PublishedShareItem,
@@ -24,6 +25,86 @@ const SHARES_STORAGE_KEY = "slscreen-shares-v21";
 const PUBLISH_CFG_STORAGE_KEY = "slscreen-publish-cfg-v21";
 
 let cachedMediaServer: { port: number; token: string } | null = null;
+
+interface WebCaptureSession {
+	recorder: MediaRecorder;
+	stream: MediaStream;
+	extraStreams: MediaStream[];
+	chunks: Blob[];
+	startedAt: number;
+	pausedAt: number | null;
+	pausedTotalMs: number;
+	samples: CursorSample[];
+	width: number;
+	height: number;
+	title: string;
+	cleanupListeners: () => void;
+}
+
+let activeWebCapture: WebCaptureSession | null = null;
+
+function buildSubWindowUrl(hash: string): string {
+	const basePath = window.location.pathname.endsWith("/")
+		? window.location.pathname
+		: window.location.pathname;
+	return `${window.location.origin}${basePath}${hash}`;
+}
+
+async function probeVideoBlobMetadata(
+	blobUrl: string,
+): Promise<{ durationMs: number; width: number; height: number }> {
+	return new Promise((resolve) => {
+		const video = document.createElement("video");
+		video.preload = "metadata";
+		video.muted = true;
+		video.src = blobUrl;
+		let done = false;
+		const finish = () => {
+			if (done) return;
+			done = true;
+			clearTimeout(timer);
+			const dur =
+				Number.isFinite(video.duration) && video.duration > 0.2
+					? Math.round(video.duration * 1000)
+					: 10_000;
+			resolve({
+				durationMs: dur,
+				width: video.videoWidth || 1920,
+				height: video.videoHeight || 1080,
+			});
+		};
+		const timer = setTimeout(finish, 4000);
+		video.addEventListener("loadedmetadata", finish, { once: true });
+		video.addEventListener("error", finish, { once: true });
+	});
+}
+
+export async function importBrowserVideoFile(file: File): Promise<StudioProject> {
+	const blobUrl = URL.createObjectURL(file);
+	const meta = await probeVideoBlobMetadata(blobUrl);
+	const title = file.name.replace(/\.[^.]+$/, "") || "Imported Video";
+	return normalizeProject({
+		id: `web-import-${Date.now()}`,
+		title,
+		createdAt: new Date().toISOString(),
+		videoPath: blobUrl,
+		webcamPath: null,
+		cursorPath: null,
+		durationMs: meta.durationMs,
+		width: meta.width,
+		height: meta.height,
+		trimStartMs: 0,
+		trimEndMs: meta.durationMs,
+		appearance: { ...DEFAULT_APPEARANCE },
+		zoomRegions: [],
+		speedRegions: [],
+		captions: [],
+		cursorSamples: [],
+		keystrokes: [],
+		overlays: [],
+		chapters: [],
+	});
+}
 
 export const DEFAULT_PUBLISH_CONFIG: PublishConfig = {
 	defaultProvider: "catbox",
@@ -78,9 +159,9 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.5.0",
-			engine: "Rust + Tauri v2 + Windows Graphics Capture",
-			hasNativeWgc: true,
+			version: "2.6.0",
+			engine: "Web Studio (getDisplayMedia + WebCodecs)",
+			hasNativeWgc: false,
 			repository: "https://github.com/SalyyS1/SLScreen",
 			license: "MIT",
 		};
@@ -133,24 +214,178 @@ export async function getCaptureInventory(): Promise<CaptureInventory> {
 
 export async function startRecording(request: StartRecordingRequest): Promise<void> {
 	if (!isTauriRuntime()) {
-		throw new Error("Native Windows Graphics Capture requires the SLScreen desktop app.");
+		if (activeWebCapture) {
+			throw new Error("A browser recording session is already active.");
+		}
+		if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+			throw new Error(
+				"Browser screen capture requires HTTPS or localhost in Chrome/Edge, or install the SLScreen Windows app.",
+			);
+		}
+		const displayStream = await navigator.mediaDevices.getDisplayMedia({
+			video: { frameRate: { ideal: request.fps || 60, max: 60 } },
+			audio: request.captureSystemAudio,
+		});
+		const extraStreams: MediaStream[] = [];
+		const tracks: MediaStreamTrack[] = [...displayStream.getTracks()];
+
+		if (request.captureMic && navigator.mediaDevices.getUserMedia) {
+			try {
+				const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+				extraStreams.push(micStream);
+				for (const t of micStream.getAudioTracks()) tracks.push(t);
+			} catch {
+				// proceed without microphone if denied
+			}
+		}
+
+		const mixed = new MediaStream(tracks);
+		const mimeCandidates = [
+			"video/webm;codecs=vp9,opus",
+			"video/webm;codecs=vp8,opus",
+			"video/webm",
+			"video/mp4",
+		];
+		const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
+		const recorder = mimeType ? new MediaRecorder(mixed, { mimeType }) : new MediaRecorder(mixed);
+		const chunks: Blob[] = [];
+		recorder.ondataavailable = (ev) => {
+			if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+		};
+
+		const videoTrack = displayStream.getVideoTracks()[0];
+		const settings = videoTrack?.getSettings?.() ?? {};
+		const width = Number(settings.width) || 1920;
+		const height = Number(settings.height) || 1080;
+		const samples: CursorSample[] = [];
+		const startedAt = performance.now();
+
+		const recordPointer = (e: PointerEvent, clicked: boolean) => {
+			const session = activeWebCapture;
+			if (!session || session.pausedAt !== null) return;
+			const tMs = Math.max(
+				0,
+				Math.round(performance.now() - session.startedAt - session.pausedTotalMs),
+			);
+			const normX = Math.max(0, Math.min(1, e.clientX / Math.max(1, window.innerWidth)));
+			const normY = Math.max(0, Math.min(1, e.clientY / Math.max(1, window.innerHeight)));
+			samples.push({
+				tMs,
+				x: Math.round(normX * width),
+				y: Math.round(normY * height),
+				normX,
+				normY,
+				clicked,
+			});
+		};
+		const onMove = (e: PointerEvent) => recordPointer(e, false);
+		const onDown = (e: PointerEvent) => recordPointer(e, true);
+		window.addEventListener("pointermove", onMove, { passive: true });
+		window.addEventListener("pointerdown", onDown, { passive: true });
+
+		activeWebCapture = {
+			recorder,
+			stream: displayStream,
+			extraStreams,
+			chunks,
+			startedAt,
+			pausedAt: null,
+			pausedTotalMs: 0,
+			samples,
+			width,
+			height,
+			title: `Browser Capture ${new Date().toLocaleTimeString()}`,
+			cleanupListeners: () => {
+				window.removeEventListener("pointermove", onMove);
+				window.removeEventListener("pointerdown", onDown);
+			},
+		};
+		recorder.start(250);
+		return;
 	}
 	return invoke<void>("start_recording", { request });
 }
 
 export async function pauseRecording(): Promise<void> {
-	if (!isTauriRuntime()) return;
+	if (!isTauriRuntime()) {
+		if (activeWebCapture && activeWebCapture.recorder.state === "recording") {
+			activeWebCapture.recorder.pause();
+			activeWebCapture.pausedAt = performance.now();
+		}
+		return;
+	}
 	return invoke<void>("pause_recording");
 }
 
 export async function resumeRecording(): Promise<void> {
-	if (!isTauriRuntime()) return;
+	if (!isTauriRuntime()) {
+		if (activeWebCapture && activeWebCapture.recorder.state === "paused") {
+			if (activeWebCapture.pausedAt !== null) {
+				activeWebCapture.pausedTotalMs += performance.now() - activeWebCapture.pausedAt;
+				activeWebCapture.pausedAt = null;
+			}
+			activeWebCapture.recorder.resume();
+		}
+		return;
+	}
 	return invoke<void>("resume_recording");
 }
 
 export async function stopRecording(): Promise<StudioProject> {
 	if (!isTauriRuntime()) {
-		throw new Error("No active native recording session.");
+		const session = activeWebCapture;
+		if (!session) {
+			throw new Error("No active browser recording session.");
+		}
+		activeWebCapture = null;
+		session.cleanupListeners();
+
+		await new Promise<void>((resolve) => {
+			if (session.recorder.state === "inactive") {
+				resolve();
+				return;
+			}
+			session.recorder.addEventListener("stop", () => resolve(), { once: true });
+			session.recorder.stop();
+		});
+
+		for (const t of session.stream.getTracks()) t.stop();
+		for (const extra of session.extraStreams) {
+			for (const t of extra.getTracks()) t.stop();
+		}
+
+		const elapsedMs = Math.max(
+			1000,
+			Math.round(performance.now() - session.startedAt - session.pausedTotalMs),
+		);
+		const blob = new Blob(session.chunks, {
+			type: session.recorder.mimeType || "video/webm",
+		});
+		const blobUrl = URL.createObjectURL(blob);
+		const meta = await probeVideoBlobMetadata(blobUrl);
+		const durationMs = Math.max(elapsedMs, meta.durationMs);
+		const zooms = generateAutoZoomRegions(session.samples, durationMs);
+		return normalizeProject({
+			id: `web-take-${Date.now()}`,
+			title: session.title,
+			createdAt: new Date().toISOString(),
+			videoPath: blobUrl,
+			webcamPath: null,
+			cursorPath: null,
+			durationMs,
+			width: meta.width || session.width,
+			height: meta.height || session.height,
+			trimStartMs: 0,
+			trimEndMs: durationMs,
+			appearance: { ...DEFAULT_APPEARANCE },
+			zoomRegions: zooms,
+			speedRegions: [],
+			captions: [],
+			cursorSamples: session.samples,
+			keystrokes: [],
+			overlays: [],
+			chapters: [],
+		});
 	}
 	const p = await invoke<StudioProject>("stop_recording");
 	return normalizeProject(p);
@@ -221,7 +456,22 @@ export async function autoPaceIdleGaps(project: StudioProject): Promise<StudioPr
 }
 
 export async function pickAndImportVideo(): Promise<StudioProject | null> {
-	if (!isTauriRuntime()) return null;
+	if (!isTauriRuntime()) {
+		return new Promise((resolve) => {
+			const input = document.createElement("input");
+			input.type = "file";
+			input.accept = "video/mp4,video/webm,video/quicktime,video/x-matroska,video/*";
+			input.onchange = async () => {
+				const file = input.files?.[0];
+				if (!file) {
+					resolve(null);
+					return;
+				}
+				resolve(await importBrowserVideoFile(file));
+			};
+			input.click();
+		});
+	}
 	const selected = await openDialog({
 		multiple: false,
 		filters: [{ name: "Video", extensions: ["mp4", "webm", "mkv", "mov"] }],
@@ -264,20 +514,20 @@ export async function deleteStylePreset(id: string): Promise<boolean> {
 
 export async function toggleTeleprompterWindow(): Promise<boolean> {
 	if (!isTauriRuntime()) {
-		window.open(`${window.location.origin}/#teleprompter`, "_blank", "width=540,height=420");
+		window.open(buildSubWindowUrl("#teleprompter"), "_blank", "width=540,height=420");
 		return true;
 	}
 	return invoke<boolean>("toggle_teleprompter_window");
 }
 
 export async function isRecordingNow(): Promise<boolean> {
-	if (!isTauriRuntime()) return false;
+	if (!isTauriRuntime()) return activeWebCapture !== null;
 	return invoke<boolean>("is_recording");
 }
 
 export async function openHudMode(hideMain = true): Promise<void> {
 	if (!isTauriRuntime()) {
-		window.open(`${window.location.origin}/#hud`, "_blank", "width=700,height=140");
+		window.open(buildSubWindowUrl("#hud"), "_blank", "width=700,height=140");
 		return;
 	}
 	return invoke<void>("open_hud_mode", { hideMain });
@@ -290,7 +540,7 @@ export async function exitHudMode(closeHud = true): Promise<void> {
 
 export async function toggleAnnotationMode(): Promise<boolean> {
 	if (!isTauriRuntime()) {
-		window.open(`${window.location.origin}/#annotation`, "_blank", "width=1200,height=720");
+		window.open(buildSubWindowUrl("#annotation"), "_blank", "width=1200,height=720");
 		return true;
 	}
 	return invoke<boolean>("toggle_annotation_mode");
@@ -335,6 +585,11 @@ export async function listenProjectReady(
 ): Promise<UnlistenFn> {
 	if (!isTauriRuntime()) return () => {};
 	return listen<StudioProject>("project-ready", (ev) => cb(normalizeProject(ev.payload)));
+}
+
+export async function listenQuickRecordTrigger(cb: () => void): Promise<UnlistenFn> {
+	if (!isTauriRuntime()) return () => {};
+	return listen("hud-quick-record", () => cb());
 }
 
 export async function setCaptureExcluded(excluded: boolean): Promise<boolean> {

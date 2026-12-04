@@ -33,6 +33,7 @@ import {
 	getCaptureInventory,
 	isRecordingNow,
 	listenAnnotationVisibility,
+	listenQuickRecordTrigger,
 	listenRecordingStatus,
 	pauseRecording,
 	resumeRecording,
@@ -94,6 +95,21 @@ export function CompactHudWindow({ t }: CompactHudWindowProps) {
 
 		let unlistenStatus: (() => void) | null = null;
 		let unlistenAnn: (() => void) | null = null;
+		let unlistenQuickRec: (() => void) | null = null;
+
+		void listenQuickRecordTrigger(() => {
+			setRecState((cur) => {
+				if (cur === "idle") {
+					setTimeout(() => {
+						const btn = document.querySelector<HTMLButtonElement>(".hud-rec-btn");
+						btn?.click();
+					}, 120);
+				}
+				return cur;
+			});
+		}).then((fn) => {
+			unlistenQuickRec = fn;
+		});
 
 		void listenRecordingStatus((ev) => {
 			if (ev.state === "recording") {
@@ -130,6 +146,7 @@ export function CompactHudWindow({ t }: CompactHudWindowProps) {
 			document.documentElement.removeAttribute("data-overlay");
 			unlistenStatus?.();
 			unlistenAnn?.();
+			unlistenQuickRec?.();
 		};
 	}, []);
 

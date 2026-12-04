@@ -123,6 +123,9 @@ export function StudioEditorView({
 	const [editorTool, setEditorTool] = useState<EditorToolMode>("select");
 	const [editorColor, setEditorColor] = useState<string>(EDITOR_DRAW_COLORS[2]);
 	const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
+	const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
+	const [selectedSpeedId, setSelectedSpeedId] = useState<string | null>(null);
+	const [selectedCaptionId, setSelectedCaptionId] = useState<string | null>(null);
 	const dragStateRef = useRef<{
 		mode: "create" | "move";
 		overlayId: string;
@@ -191,11 +194,50 @@ export function StudioEditorView({
 					v.pause();
 					setPlaying(false);
 				}
+			} else if (!inInput && (e.key === "Delete" || e.key === "Backspace")) {
+				if (selectedOverlayId) {
+					e.preventDefault();
+					commitChange({
+						...project,
+						overlays: (project.overlays ?? []).filter((o) => o.id !== selectedOverlayId),
+					});
+					setSelectedOverlayId(null);
+				} else if (selectedZoomId) {
+					e.preventDefault();
+					commitChange({
+						...project,
+						zoomRegions: project.zoomRegions.filter((z) => z.id !== selectedZoomId),
+					});
+					setSelectedZoomId(null);
+				} else if (selectedSpeedId) {
+					e.preventDefault();
+					commitChange({
+						...project,
+						speedRegions: project.speedRegions.filter((s) => s.id !== selectedSpeedId),
+					});
+					setSelectedSpeedId(null);
+				} else if (selectedCaptionId) {
+					e.preventDefault();
+					commitChange({
+						...project,
+						captions: project.captions.filter((c) => c.id !== selectedCaptionId),
+					});
+					setSelectedCaptionId(null);
+				}
 			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [redo, undo]);
+	}, [
+		commitChange,
+		project,
+		redo,
+		selectedCaptionId,
+		selectedOverlayId,
+		selectedSpeedId,
+		selectedZoomId,
+		undo,
+	]);
 
 	const previewDims = useMemo(
 		() => resolveOutputDimensions(project.appearance.aspectRatio, 540),
@@ -1045,20 +1087,34 @@ export function StudioEditorView({
 								}}
 							>
 								{project.zoomRegions.map((z) => (
-									<div
+									<button
+										type="button"
 										key={z.id}
 										className="timeline-pill"
 										style={{
 											left: `${(z.startMs / duration) * 100}%`,
 											width: `${Math.max(2.2, ((z.endMs - z.startMs) / duration) * 100)}%`,
-											background: "rgba(34, 211, 238, 0.32)",
-											border: "1px solid var(--accent)",
+											background:
+												selectedZoomId === z.id
+													? "rgba(34, 211, 238, 0.58)"
+													: "rgba(34, 211, 238, 0.32)",
+											border:
+												selectedZoomId === z.id ? "1.5px solid #ffffff" : "1px solid var(--accent)",
 											color: "var(--fg)",
+											cursor: "pointer",
 										}}
 										title={`${z.zoom.toFixed(2)}x (${formatMs(z.startMs)} - ${formatMs(z.endMs)})`}
+										onClick={(e) => {
+											e.stopPropagation();
+											setSelectedZoomId(z.id);
+											setSelectedOverlayId(null);
+											setSelectedSpeedId(null);
+											setSelectedCaptionId(null);
+											seekTo(z.startMs + 80);
+										}}
 									>
 										{z.zoom.toFixed(1)}x
-									</div>
+									</button>
 								))}
 								<div
 									className="playhead-line"
@@ -1112,19 +1168,33 @@ export function StudioEditorView({
 									</button>
 								))}
 								{project.captions.map((c) => (
-									<div
+									<button
+										type="button"
 										key={c.id}
 										className="timeline-pill"
 										style={{
 											left: `${(c.startMs / duration) * 100}%`,
 											width: `${Math.max(3, ((c.endMs - c.startMs) / duration) * 100)}%`,
-											background: "rgba(16, 185, 129, 0.26)",
-											border: "1px solid #34d399",
+											background:
+												selectedCaptionId === c.id
+													? "rgba(16, 185, 129, 0.52)"
+													: "rgba(16, 185, 129, 0.26)",
+											border:
+												selectedCaptionId === c.id ? "1.5px solid #ffffff" : "1px solid #34d399",
 											color: "var(--fg)",
+											cursor: "pointer",
+										}}
+										onClick={(e) => {
+											e.stopPropagation();
+											setSelectedCaptionId(c.id);
+											setSelectedOverlayId(null);
+											setSelectedZoomId(null);
+											setSelectedSpeedId(null);
+											seekTo(c.startMs + 50);
 										}}
 									>
 										{c.text}
-									</div>
+									</button>
 								))}
 								<div
 									className="playhead-line"
@@ -1153,19 +1223,33 @@ export function StudioEditorView({
 								}}
 							>
 								{project.speedRegions.map((s) => (
-									<div
+									<button
+										type="button"
 										key={s.id}
 										className="timeline-pill"
 										style={{
 											left: `${(s.startMs / duration) * 100}%`,
 											width: `${Math.max(2, ((s.endMs - s.startMs) / duration) * 100)}%`,
-											background: "rgba(249, 115, 22, 0.32)",
-											border: "1px solid #f97316",
+											background:
+												selectedSpeedId === s.id
+													? "rgba(249, 115, 22, 0.56)"
+													: "rgba(249, 115, 22, 0.32)",
+											border:
+												selectedSpeedId === s.id ? "1.5px solid #ffffff" : "1px solid #f97316",
 											color: "var(--fg)",
+											cursor: "pointer",
+										}}
+										onClick={(e) => {
+											e.stopPropagation();
+											setSelectedSpeedId(s.id);
+											setSelectedOverlayId(null);
+											setSelectedZoomId(null);
+											setSelectedCaptionId(null);
+											seekTo(s.startMs + 50);
 										}}
 									>
 										{s.rate}x
-									</div>
+									</button>
 								))}
 								{(project.keystrokes ?? []).map((k) => (
 									<div
@@ -1214,6 +1298,210 @@ export function StudioEditorView({
 				</div>
 
 				<aside className="inspector-pane">
+					{selectedZoomId
+						? (() => {
+								const z = project.zoomRegions.find((item) => item.id === selectedZoomId);
+								if (!z) return null;
+								return (
+									<div
+										style={{
+											padding: 10,
+											borderRadius: 10,
+											border: "1px solid var(--accent-border)",
+											background: "var(--accent-soft)",
+											display: "flex",
+											flexDirection: "column",
+											gap: 8,
+										}}
+									>
+										<div
+											style={{
+												display: "flex",
+												justifyContent: "space-between",
+												alignItems: "center",
+											}}
+										>
+											<span className="section-title">{t("selectedZoomTitle")}</span>
+											<button
+												type="button"
+												className="btn btn-sm"
+												onClick={() => {
+													commitChange({
+														...project,
+														zoomRegions: project.zoomRegions.filter((item) => item.id !== z.id),
+													});
+													setSelectedZoomId(null);
+												}}
+												title={t("deleteItemBtn")}
+											>
+												<Trash2 size={12} />
+											</button>
+										</div>
+										<label
+											style={{ fontSize: 12, display: "flex", flexDirection: "column", gap: 4 }}
+										>
+											<span>
+												{t("zoomLevelLabel")}: {z.zoom.toFixed(2)}x
+											</span>
+											<input
+												type="range"
+												min={125}
+												max={250}
+												step={5}
+												value={Math.round(z.zoom * 100)}
+												style={{ accentColor: "var(--accent)" }}
+												onChange={(e) =>
+													onChangeProject({
+														...project,
+														zoomRegions: project.zoomRegions.map((item) =>
+															item.id === z.id
+																? { ...item, zoom: Number(e.target.value) / 100 }
+																: item,
+														),
+													})
+												}
+											/>
+										</label>
+										<label className="toggle-row" style={{ padding: "4px 0", borderBottom: 0 }}>
+											<span>{t("followCursorLabel")}</span>
+											<input
+												type="checkbox"
+												className="switch-pill"
+												checked={z.followCursor !== false}
+												onChange={(e) =>
+													commitChange({
+														...project,
+														zoomRegions: project.zoomRegions.map((item) =>
+															item.id === z.id ? { ...item, followCursor: e.target.checked } : item,
+														),
+													})
+												}
+											/>
+										</label>
+									</div>
+								);
+							})()
+						: null}
+
+					{selectedSpeedId
+						? (() => {
+								const sp = project.speedRegions.find((item) => item.id === selectedSpeedId);
+								if (!sp) return null;
+								return (
+									<div
+										style={{
+											padding: 10,
+											borderRadius: 10,
+											border: "1px solid #f97316",
+											background: "rgba(249, 115, 22, 0.12)",
+											display: "flex",
+											flexDirection: "column",
+											gap: 8,
+										}}
+									>
+										<div
+											style={{
+												display: "flex",
+												justifyContent: "space-between",
+												alignItems: "center",
+											}}
+										>
+											<span className="section-title">{t("selectedSpeedTitle")}</span>
+											<button
+												type="button"
+												className="btn btn-sm"
+												onClick={() => {
+													commitChange({
+														...project,
+														speedRegions: project.speedRegions.filter((item) => item.id !== sp.id),
+													});
+													setSelectedSpeedId(null);
+												}}
+												title={t("deleteItemBtn")}
+											>
+												<Trash2 size={12} />
+											</button>
+										</div>
+										<div className="chip-row">
+											{[1.5, 2, 2.5, 3].map((rate) => (
+												<button
+													key={rate}
+													type="button"
+													className={`chip-btn${Math.abs(sp.rate - rate) < 0.05 ? " active" : ""}`}
+													onClick={() =>
+														commitChange({
+															...project,
+															speedRegions: project.speedRegions.map((item) =>
+																item.id === sp.id ? { ...item, rate } : item,
+															),
+														})
+													}
+												>
+													{rate}x
+												</button>
+											))}
+										</div>
+									</div>
+								);
+							})()
+						: null}
+
+					{selectedCaptionId
+						? (() => {
+								const cap = project.captions.find((item) => item.id === selectedCaptionId);
+								if (!cap) return null;
+								return (
+									<div
+										style={{
+											padding: 10,
+											borderRadius: 10,
+											border: "1px solid #34d399",
+											background: "rgba(16, 185, 129, 0.12)",
+											display: "flex",
+											flexDirection: "column",
+											gap: 8,
+										}}
+									>
+										<div
+											style={{
+												display: "flex",
+												justifyContent: "space-between",
+												alignItems: "center",
+											}}
+										>
+											<span className="section-title">{t("selectedCaptionTitle")}</span>
+											<button
+												type="button"
+												className="btn btn-sm"
+												onClick={() => {
+													commitChange({
+														...project,
+														captions: project.captions.filter((item) => item.id !== cap.id),
+													});
+													setSelectedCaptionId(null);
+												}}
+												title={t("deleteItemBtn")}
+											>
+												<Trash2 size={12} />
+											</button>
+										</div>
+										<input
+											className="input-field"
+											value={cap.text}
+											onChange={(e) =>
+												onChangeProject({
+													...project,
+													captions: project.captions.map((item) =>
+														item.id === cap.id ? { ...item, text: e.target.value } : item,
+													),
+												})
+											}
+										/>
+									</div>
+								);
+							})()
+						: null}
+
 					<div className="section-title">{t("sectionBackground")}</div>
 
 					<div>
