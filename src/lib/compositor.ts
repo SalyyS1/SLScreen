@@ -10,6 +10,7 @@ import type {
 	StyleAppearance,
 	ZoomRegion,
 } from "../types";
+import { sampleProjectCamera } from "./cameraSpring";
 
 export interface OutputDimensions {
 	width: number;
@@ -551,7 +552,7 @@ export function computePortraitFollowViewport(
 		};
 	}
 	const drawW = Math.max(20, availW);
-	const drawH = Math.min(availH, Math.round(availW * 1.14));
+	const drawH = Math.min(availH, Math.round(availW * 0.86));
 	const baseScale = Math.max(drawW / safeSrcW, drawH / safeSrcH);
 	return { drawW, drawH, baseScale, isPortraitFollow: true };
 }
@@ -643,21 +644,12 @@ export function renderStudioFrame(
 	ctx.rect(vidX, vidY, drawW, drawH);
 	ctx.clip();
 
-	const zoom = evaluateZoomAt(project.zoomRegions, timeMs);
-	const smoothCur = sampleSmoothedCursorAt(project.cursorSamples, timeMs);
-	const portraitZoomScale = vp.isPortraitFollow ? 1 + (zoom.scale - 1) * 0.45 : zoom.scale;
-	const zoomedW = srcW * vp.baseScale * portraitZoomScale;
-	const zoomedH = srcH * vp.baseScale * portraitZoomScale;
-
-	const baseFocusX = vp.isPortraitFollow ? (smoothCur?.normX ?? 0.5) : 0.5;
-	const baseFocusY = vp.isPortraitFollow ? (smoothCur?.normY ?? 0.5) : 0.5;
-	const panX = baseFocusX + (zoom.focusX - baseFocusX) * zoom.weight;
-	const panY = baseFocusY + (zoom.focusY - baseFocusY) * zoom.weight;
-
-	const offsetX = vidX + drawW * 0.5 - zoomedW * panX;
-	const offsetY = vidY + drawH * 0.5 - zoomedH * panY;
-	const clampedX = Math.min(vidX, Math.max(vidX + drawW - zoomedW, offsetX));
-	const clampedY = Math.min(vidY, Math.max(vidY + drawH - zoomedH, offsetY));
+	// Critically-damped optical spring viewport (zero parabolic swerve, zero hard-wall clamp pop)
+	const cam = sampleProjectCamera(project, srcW, srcH, drawW, drawH, vp.isPortraitFollow, timeMs);
+	const zoomedW = drawW / cam.viewW;
+	const zoomedH = drawH / cam.viewH;
+	const clampedX = vidX - cam.viewLeft * zoomedW;
+	const clampedY = vidY - cam.viewTop * zoomedH;
 
 	if (source) {
 		ctx.drawImage(source, clampedX, clampedY, zoomedW, zoomedH);

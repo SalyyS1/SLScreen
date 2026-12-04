@@ -37,6 +37,7 @@ import { SOLID_COLORS, STUDIO_GRADIENTS, sameAppearance } from "../lib/presets";
 import { mediaFileUrl, openInFolder, pickExportSavePath } from "../lib/tauriBridge";
 import type {
 	AspectRatioId,
+	CameraSpringId,
 	FrameStyleId,
 	KeystrokePositionId,
 	StudioPreset,
@@ -235,8 +236,8 @@ export function StudioEditorView({
 				{
 					id: `zoom-${Date.now()}`,
 					startMs,
-					endMs: Math.max(startMs + 500, endMs),
-					zoom: 1.85,
+					endMs: Math.max(startMs + 600, endMs),
+					zoom: 1.45,
 					focusX: 0.5,
 					focusY: 0.5,
 				},
@@ -898,6 +899,30 @@ export function StudioEditorView({
 
 					<div className="section-title" style={{ marginTop: 4 }}>
 						{t("sectionEffects")}
+					</div>
+
+					<div>
+						<div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+							{t("cameraSpringLabel")}
+						</div>
+						<div className="chip-row">
+							{(
+								[
+									["gentle", t("springGentle")],
+									["balanced", t("springBalanced")],
+									["snappy", t("springSnappy")],
+								] as Array<[CameraSpringId, string]>
+							).map(([mode, label]) => (
+								<button
+									key={mode}
+									type="button"
+									className={`chip-btn${(project.appearance.cameraSpring ?? "balanced") === mode ? " active" : ""}`}
+									onClick={() => updateAppearance({ cameraSpring: mode })}
+								>
+									{label}
+								</button>
+							))}
+						</div>
 					</div>
 
 					<label style={{ fontSize: 12, display: "flex", flexDirection: "column", gap: 4 }}>

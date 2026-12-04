@@ -17,6 +17,7 @@ export const DEFAULT_APPEARANCE: StyleAppearance = {
 	cursorTrail: false,
 	keystrokeHud: true,
 	keystrokePosition: "bottom-left",
+	cameraSpring: "balanced",
 };
 
 export const BUILT_IN_STUDIO_PRESETS: readonly StudioPreset[] = [
@@ -166,6 +167,7 @@ export function sameAppearance(a: StyleAppearance, b: StyleAppearance): boolean 
 		Math.abs((a.spotlightIntensity ?? 0) - (b.spotlightIntensity ?? 0)) < 0.001 &&
 		Boolean(a.cursorTrail) === Boolean(b.cursorTrail) &&
 		Boolean(a.keystrokeHud) === Boolean(b.keystrokeHud) &&
-		(a.keystrokePosition ?? "bottom-left") === (b.keystrokePosition ?? "bottom-left")
+		(a.keystrokePosition ?? "bottom-left") === (b.keystrokePosition ?? "bottom-left") &&
+		(a.cameraSpring ?? "balanced") === (b.cameraSpring ?? "balanced")
 	);
 }

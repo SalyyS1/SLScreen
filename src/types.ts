@@ -1,6 +1,7 @@
 export type AspectRatioId = "16:9" | "9:16" | "1:1" | "4:3";
 export type FrameStyleId = "none" | "macos-dark" | "macos-light" | "win11-dark";
 export type KeystrokePositionId = "bottom-left" | "bottom-right" | "top-center";
+export type CameraSpringId = "gentle" | "balanced" | "snappy";
 export type OverlayKind = "blur" | "callout";
 export type PublishProviderId = "catbox" | "litterbox" | "0x0" | "custom";
 export type LitterboxExpiryId = "1h" | "12h" | "24h" | "72h";
@@ -54,6 +55,7 @@ export interface StyleAppearance {
 	cursorTrail: boolean;
 	keystrokeHud: boolean;
 	keystrokePosition: KeystrokePositionId;
+	cameraSpring: CameraSpringId;
 }
 
 export interface StudioPreset {

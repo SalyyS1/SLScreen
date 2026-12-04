@@ -1,7 +1,7 @@
 {
 	"name": "slscreen",
 	"private": true,
-	"version": "2.1.1",
+	"version": "2.2.0",
 	"description": "SLScreen - Ultra-lightweight Rust + Tauri v2 Crystal Aqua screen recorder and demo video studio for Windows.",
 	"homepage": "https://github.com/SalyyS1/SLScreen",
 	"license": "MIT",

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STRINGS } from "../i18n/strings";
+import { buildCameraTrack, sampleCameraAt } from "../lib/cameraSpring";
 import {
 	computePortraitFollowViewport,
 	evaluateCaptionAt,
@@ -161,10 +162,105 @@ describe("compositor math and timeline sampling", () => {
 		const vp = computePortraitFollowViewport("9:16", 1600, 900, 1008, 1840);
 		expect(vp.isPortraitFollow).toBe(true);
 		expect(vp.drawW).toBe(1008);
-		expect(vp.drawH).toBeGreaterThan(1000);
+		expect(vp.drawH).toBe(Math.round(1008 * 0.86));
 		expect(vp.baseScale * 1600).toBeGreaterThan(vp.drawW);
 	});
+});
 
+describe("Cinema Spring & Deadzone Camera Engine", () => {
+	it("prevents yo-yo pumping between close zoom regions and keeps bounds inside [0, 1]", () => {
+		const track = buildCameraTrack(
+			[
+				{ id: "z1", startMs: 1000, endMs: 3000, zoom: 1.45, focusX: 0.35, focusY: 0.4 },
+				{ id: "z2", startMs: 4200, endMs: 6500, zoom: 1.45, focusX: 0.72, focusY: 0.55 },
+			],
+			[],
+			8000,
+			1600,
+			900,
+			1600,
+			900,
+			false,
+			"balanced",
+		);
+		// Across the 1200ms gap, zoom must NOT yo-yo back out toward 1.0x
+		for (let t = 2200; t <= 5800; t += 100) {
+			const cam = sampleCameraAt(track, t);
+			expect(cam.viewW).toBeLessThan(0.75);
+		}
+		// Verify strict [0, 1] bounds and C1 smoothness across entire track
+		for (let i = 0; i < track.count; i++) {
+			const off = i * 4;
+			const l = track.data[off];
+			const tp = track.data[off + 1];
+			const w = track.data[off + 2];
+			const h = track.data[off + 3];
+			expect(l).toBeGreaterThanOrEqual(-1e-6);
+			expect(tp).toBeGreaterThanOrEqual(-1e-6);
+			expect(l + w).toBeLessThanOrEqual(1.0001);
+			expect(tp + h).toBeLessThanOrEqual(1.0001);
+			if (i > 0) {
+				expect(Math.abs(l - track.data[off - 4])).toBeLessThan(0.015);
+			}
+		}
+	});
+
+	it("holds camera tripod-steady when cursor wiggles inside the comfort deadzone", () => {
+		const samples = [];
+		for (let t = 0; t <= 6000; t += 50) {
+			// Gentle +/- 0.05 wiggle around focus (0.55, 0.45) well inside deadzone
+			const wiggle = Math.sin(t / 250) * 0.05;
+			samples.push({
+				tMs: t,
+				x: Math.round((0.55 + wiggle) * 1600),
+				y: Math.round((0.45 + wiggle * 0.5) * 900),
+				normX: 0.55 + wiggle,
+				normY: 0.45 + wiggle * 0.5,
+				clicked: false,
+			});
+		}
+		const track = buildCameraTrack(
+			[{ id: "z1", startMs: 0, endMs: 6000, zoom: 1.4, focusX: 0.55, focusY: 0.45 }],
+			samples,
+			6000,
+			1600,
+			900,
+			1600,
+			900,
+			false,
+			"snappy",
+		);
+		const a = sampleCameraAt(track, 3000);
+		const b = sampleCameraAt(track, 5000);
+		expect(Math.abs(b.viewLeft - a.viewLeft)).toBeLessThan(1e-4);
+		expect(Math.abs(b.viewTop - a.viewTop)).toBeLessThan(1e-4);
+	});
+
+	it("zooms along a straight optical ray with zero parabolic sideways swerve", () => {
+		const track = buildCameraTrack(
+			[{ id: "z1", startMs: 0, endMs: 4000, zoom: 1.5, focusX: 0.64, focusY: 0.42 }],
+			[],
+			4000,
+			1600,
+			900,
+			1600,
+			900,
+			false,
+			"balanced",
+		);
+		const settled = sampleCameraAt(track, 3500);
+		const pStarX = settled.viewLeft / (1 - settled.viewW);
+		for (let t = 100; t <= 2000; t += 100) {
+			const cam = sampleCameraAt(track, t);
+			if (1 - cam.viewW > 0.01) {
+				const screenX = (pStarX - cam.viewLeft) / cam.viewW;
+				expect(screenX).toBeCloseTo(pStarX, 3);
+			}
+		}
+	});
+});
+
+describe("export timeline sampling", () => {
 	it("advances export timeline faster inside speed regions", () => {
 		const proj: StudioProject = {
 			id: "p1",

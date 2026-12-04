@@ -92,10 +92,11 @@ pub fn generate_auto_zoom_regions(samples: &[CursorSample], duration_ms: u64) ->
         return Vec::new();
     }
 
-    const LEAD_IN_MS: u64 = 350;
-    const HOLD_AFTER_MS: u64 = 1850;
-    const MERGE_GAP_MS: u64 = 900;
-    const DEFAULT_ZOOM: f64 = 1.85;
+    const LEAD_IN_MS: u64 = 420;
+    const HOLD_AFTER_MS: u64 = 2600;
+    const MERGE_GAP_MS: u64 = 2400;
+    const NEARBY_DIST_THRESHOLD: f64 = 0.18;
+    const DEFAULT_ZOOM: f64 = 1.45;
 
     let mut regions: Vec<ZoomRegion> = Vec::new();
     for click in clicks {
@@ -109,9 +110,28 @@ pub fn generate_auto_zoom_regions(samples: &[CursorSample], duration_ms: u64) ->
 
         if let Some(last) = regions.last_mut() {
             if start_ms <= last.end_ms + MERGE_GAP_MS {
-                last.end_ms = last.end_ms.max(end_ms);
-                last.focus_x = (last.focus_x + fx) * 0.5;
-                last.focus_y = (last.focus_y + fy) * 0.5;
+                let dist = ((fx - last.focus_x).powi(2) + (fy - last.focus_y).powi(2)).sqrt();
+                if dist <= NEARBY_DIST_THRESHOLD {
+                    last.end_ms = last.end_ms.max(end_ms);
+                    last.focus_x = (last.focus_x + fx) * 0.5;
+                    last.focus_y = (last.focus_y + fy) * 0.5;
+                    continue;
+                }
+                // Bridge distant clicks back-to-back so the camera pans smoothly without yo-yo zoom-out.
+                let handoff = click
+                    .t_ms
+                    .saturating_sub(180)
+                    .max(last.start_ms.saturating_add(600))
+                    .min(end_ms.saturating_sub(300));
+                last.end_ms = handoff;
+                regions.push(ZoomRegion {
+                    id: format!("zoom-{}", Uuid::new_v4()),
+                    start_ms: handoff,
+                    end_ms,
+                    zoom: DEFAULT_ZOOM,
+                    focus_x: fx,
+                    focus_y: fy,
+                });
                 continue;
             }
         }
@@ -265,22 +285,28 @@ mod tests {
     }
 
     #[test]
-    fn merges_nearby_clicks_and_splits_distant_clicks() {
+    fn merges_nearby_clicks_bridges_distant_clicks_and_splits_far_gaps() {
         let samples = vec![
             mk(1000, 0.2, 0.3, true),
             mk(1050, 0.2, 0.3, true),
             mk(1200, 0.2, 0.3, false),
-            mk(1500, 0.4, 0.5, true),
-            mk(8000, 0.8, 0.7, false),
-            mk(8100, 0.8, 0.7, true),
+            // Nearby click merges cleanly into the same region
+            mk(1500, 0.28, 0.35, true),
+            mk(1700, 0.28, 0.35, false),
+            // Distant click within merge window bridges contiguously (zero 1.0x yo-yo gap)
+            mk(3600, 0.8, 0.7, true),
+            mk(3800, 0.8, 0.7, false),
+            // Far click after > 6s gap starts a fresh region
+            mk(11000, 0.5, 0.5, true),
         ];
-        let regions = generate_auto_zoom_regions(&samples, 12_000);
-        assert_eq!(regions.len(), 2);
-        assert_eq!(regions[0].start_ms, 650);
-        assert_eq!(regions[0].end_ms, 3350);
-        assert!((regions[0].focus_x - 0.3).abs() < 1e-6);
-        assert_eq!(regions[1].start_ms, 7750);
-        assert_eq!(regions[1].end_ms, 9950);
+        let regions = generate_auto_zoom_regions(&samples, 15_000);
+        assert_eq!(regions.len(), 3);
+        assert!((regions[0].zoom - 1.45).abs() < 1e-6);
+        assert_eq!(regions[0].start_ms, 580);
+        assert_eq!(regions[0].end_ms, regions[1].start_ms);
+        assert!((regions[0].focus_x - 0.24).abs() < 1e-6);
+        assert!((regions[1].focus_x - 0.8).abs() < 1e-6);
+        assert_eq!(regions[2].start_ms, 10580);
     }
 
     #[test]

@@ -11,6 +11,10 @@ fn default_keystroke_position() -> String {
     "bottom-left".to_string()
 }
 
+fn default_camera_spring() -> String {
+    "balanced".to_string()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StyleAppearance {
@@ -34,6 +38,8 @@ pub struct StyleAppearance {
     pub keystroke_hud: bool,
     #[serde(default = "default_keystroke_position")]
     pub keystroke_position: String,
+    #[serde(default = "default_camera_spring")]
+    pub camera_spring: String,
 }
 
 impl Default for StyleAppearance {
@@ -55,6 +61,7 @@ impl Default for StyleAppearance {
             cursor_trail: false,
             keystroke_hud: true,
             keystroke_position: "bottom-left".to_string(),
+            camera_spring: "balanced".to_string(),
         }
     }
 }

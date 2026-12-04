@@ -218,7 +218,7 @@ export function App() {
 					<img className="brand-icon" src="/openscreen.png" alt="SLScreen" />
 					<span className="brand-title">SLScreen</span>
 					<span className="badge-pill">
-						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.1.1"}`}
+						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.2.0"}`}
 					</span>
 					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>
 				</div>
