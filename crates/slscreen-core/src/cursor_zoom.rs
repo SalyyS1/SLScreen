@@ -172,7 +172,8 @@ pub fn sample_cursor_at(samples: &[CursorSample], t_ms: u64) -> Option<(f64, f64
     let alpha = (t_ms.saturating_sub(a.t_ms) as f64) / (span as f64);
     let nx = a.norm_x + (b.norm_x - a.norm_x) * alpha;
     let ny = a.norm_y + (b.norm_y - a.norm_y) * alpha;
-    Some((nx, ny, a.clicked || b.clicked))
+    let clicked = a.clicked || (b.clicked && b.t_ms.saturating_sub(t_ms) <= 16);
+    Some((nx, ny, clicked))
 }
 
 /// Detects idle stretches (>= 2200ms) outside zoom regions and emits 2.2x speed-up intervals.
@@ -311,11 +312,19 @@ mod tests {
 
     #[test]
     fn interpolates_cursor_smoothly() {
-        let samples = vec![mk(0, 0.0, 0.0, false), mk(100, 1.0, 0.5, true)];
-        let (x, y, clicked) = sample_cursor_at(&samples, 50).expect("sample");
+        let samples = vec![
+            mk(0, 0.0, 0.0, false),
+            mk(200, 1.0, 0.5, true),
+            mk(260, 1.0, 0.5, true),
+        ];
+        let (x, y, clicked_mid) = sample_cursor_at(&samples, 100).expect("mid-flight");
         assert!((x - 0.5).abs() < 1e-6);
         assert!((y - 0.25).abs() < 1e-6);
-        assert!(clicked);
+        assert!(!clicked_mid);
+        let (_, _, clicked_at) = sample_cursor_at(&samples, 190).expect("at click");
+        assert!(clicked_at);
+        let (_, _, clicked_held) = sample_cursor_at(&samples, 230).expect("held click");
+        assert!(clicked_held);
     }
 
     #[test]

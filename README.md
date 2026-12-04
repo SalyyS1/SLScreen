@@ -1,4 +1,4 @@
-# SLScreen v2.3.0 (Native Rust + Tauri v2)
+# SLScreen v2.3.1 (Native Rust + Tauri v2)
 
 **SLScreen** là phần mềm quay màn hình 60 FPS, dựng video demo/tutorial/Reels và chia sẻ link công khai tức thì siêu nhẹ cho Windows. Ứng dụng được viết lại hoàn toàn bằng **Rust + Tauri v2 + Windows Graphics Capture (C++20 static)**, loại bỏ hoàn toàn Electron (~320 MB) xuống bộ cài chỉ **~3.0 MB**, kế thừa nền tảng mã nguồn mở [OpenScreen](https://github.com/getopenscreen/openscreen) theo giấy phép MIT.
 
@@ -8,9 +8,9 @@
 
 ## 1. Feature Showcase - Phòng Dựng & Public Link 1 Click
 
-![SLScreen v2.3.0 Live Feature Showcase](./docs/media/slscreen-hero-showcase.webp)
+![SLScreen v2.3.1 Live Feature Showcase](./docs/media/slscreen-hero-showcase.webp)
 
-![SLScreen v2.3.0 White Bento Overview](./docs/media/slscreen-bento-overview.png)
+![SLScreen v2.3.1 White Bento Overview](./docs/media/slscreen-bento-overview.png)
 
 ### Cận cảnh tính năng / Feature Close-Ups
 
@@ -30,20 +30,20 @@ Toàn bộ video giới thiệu bên dưới của phần mềm dọn rác Windo
 
 ### Tải Video Full HD 60 FPS (Kèm Âm Thanh Stereo - Chuẩn Facebook / Reels / TikTok)
 
-| Video Showcase | Tỉ lệ & Thông số | Tải trực tiếp (GitHub Releases v2.3.0) |
+| Video Showcase | Tỉ lệ & Thông số | Tải trực tiếp (GitHub Releases v2.3.1) |
 | :--- | :--- | :--- |
-| **SLScreen Feature Promo** | 16:9 - 1920x1080 @ 60 FPS (H.264 + AAC) | [SLScreen-Feature-Promo-16x9-1080p60.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.0/SLScreen-Feature-Promo-16x9-1080p60.mp4) |
-| **SLScreen Feature Reel** | 9:16 - 1080x1920 @ 60 FPS (Portrait Follow-Cam) | [SLScreen-Feature-Reel-9x16-1080x1920-60fps.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.0/SLScreen-Feature-Reel-9x16-1080x1920-60fps.mp4) |
-| **SLClean Product Showcase** | 16:9 - 1920x1080 @ 60 FPS (Dựng bằng SLScreen v2.3.0) | [SLClean-Product-Showcase-16x9-1080p60.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.0/SLClean-Product-Showcase-16x9-1080p60.mp4) |
-| **SLClean Product Reel** | 9:16 - 1080x1920 @ 60 FPS (Portrait Follow-Cam) | [SLClean-Product-Reel-9x16-1080x1920-60fps.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.0/SLClean-Product-Reel-9x16-1080x1920-60fps.mp4) |
+| **SLScreen Feature Promo** | 16:9 - 1920x1080 @ 60 FPS (H.264 + AAC) | [SLScreen-Feature-Promo-16x9-1080p60.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.1/SLScreen-Feature-Promo-16x9-1080p60.mp4) |
+| **SLScreen Feature Reel** | 9:16 - 1080x1920 @ 60 FPS (Portrait Follow-Cam) | [SLScreen-Feature-Reel-9x16-1080x1920-60fps.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.1/SLScreen-Feature-Reel-9x16-1080x1920-60fps.mp4) |
+| **SLClean Product Showcase** | 16:9 - 1920x1080 @ 60 FPS (Dựng bằng SLScreen v2.3.1) | [SLClean-Product-Showcase-16x9-1080p60.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.1/SLClean-Product-Showcase-16x9-1080p60.mp4) |
+| **SLClean Product Reel** | 9:16 - 1080x1920 @ 60 FPS (Portrait Follow-Cam) | [SLClean-Product-Reel-9x16-1080x1920-60fps.mp4](https://github.com/SalyyS1/SLScreen/releases/download/v2.3.1/SLClean-Product-Reel-9x16-1080x1920-60fps.mp4) |
 
 ---
 
 ## So sánh nhanh: Electron vs SLScreen Native Rust
 
-| Tiêu chí | Bản Electron cũ (~OpenScreen) | SLScreen v2.3.0 (Rust + Tauri v2) |
+| Tiêu chí | Bản Electron cũ (~OpenScreen) | SLScreen v2.3.1 (Rust + Tauri v2) |
 | :--- | :--- | :--- |
-| Bộ cài Windows x64 | ~320 MB | **~3.0 MB** (`SLScreen_2.3.0_x64-setup.exe`) |
+| Bộ cài Windows x64 | ~320 MB | **~3.0 MB** (`SLScreen_2.3.1_x64-setup.exe`) |
 | Bản Portable 1 tệp | Không hỗ trợ | **~10.1 MB** (`SLScreen-portable.exe`, đã nhúng `wgc-capture.exe`) |
 | Thời gian khởi động | 2.5 - 4.0 giây | **< 0.5 giây** |
 | Runtime & Phụ thuộc | Kèm nguyên Chromium + Node.js | Dùng WebView2 có sẵn trên Windows 10/11 |
@@ -78,7 +78,7 @@ Toàn bộ video giới thiệu bên dưới của phần mềm dọn rác Windo
 
 Tải trực tiếp từ trang [GitHub Releases](https://github.com/SalyyS1/SLScreen/releases/latest):
 
-- `SLScreen_2.3.0_x64-setup.exe`: Bộ cài đặt chuẩn Windows (~3.0 MB, tự động gỡ bản OpenScreen / SLScreen cũ nếu có).
+- `SLScreen_2.3.1_x64-setup.exe`: Bộ cài đặt chuẩn Windows (~3.0 MB, tự động gỡ bản OpenScreen / SLScreen cũ nếu có).
 - `SLScreen-portable.exe`: Tệp chạy di động duy nhất (~10.1 MB), không cần cài đặt.
 - `SHA256SUMS.txt`: Mã băm SHA-256 kiểm tra toàn vẹn.
 

@@ -110,15 +110,18 @@ describe("compositor math and timeline sampling", () => {
 		expect(ov).toHaveLength(1);
 		expect(ov[0].kind).toBe("blur");
 
-		const cur = sampleCursorAt(
-			[
-				{ tMs: 0, x: 0, y: 0, normX: 0, normY: 0, clicked: false },
-				{ tMs: 100, x: 100, y: 50, normX: 1, normY: 0.5, clicked: true },
-			],
-			50,
-		);
-		expect(cur?.normX).toBeCloseTo(0.5, 4);
-		expect(cur?.clicked).toBe(true);
+		const cursorTrack = [
+			{ tMs: 0, x: 0, y: 0, normX: 0, normY: 0, clicked: false },
+			{ tMs: 200, x: 100, y: 50, normX: 1, normY: 0.5, clicked: true },
+			{ tMs: 260, x: 100, y: 50, normX: 1, normY: 0.5, clicked: true },
+		];
+		const curMid = sampleCursorAt(cursorTrack, 100);
+		expect(curMid?.normX).toBeCloseTo(0.5, 4);
+		expect(curMid?.clicked).toBe(false);
+		const curAt = sampleCursorAt(cursorTrack, 190);
+		expect(curAt?.clicked).toBe(true);
+		const curHeld = sampleCursorAt(cursorTrack, 230);
+		expect(curHeld?.clicked).toBe(true);
 	});
 
 	it("detects idle cursor gaps for Smart Pace and formats chapter timestamps", () => {

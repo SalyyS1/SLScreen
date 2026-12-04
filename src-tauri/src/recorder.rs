@@ -304,6 +304,8 @@ impl RecorderManager {
             .take()
             .ok_or_else(|| "missing capture stdout pipe".to_string())?;
 
+        let capture_started = Arc::new(AtomicBool::new(false));
+        let started_for_stdout = Arc::clone(&capture_started);
         let app_clone = app.clone();
         let stdout_thread = thread::spawn(move || {
             let reader = BufReader::new(stdout);
@@ -312,6 +314,7 @@ impl RecorderManager {
                 if let Some(ev) = parse_wgc_stdout_line(&line) {
                     match ev {
                         WgcStdoutEvent::RecordingStarted { .. } => {
+                            started_for_stdout.store(true, Ordering::Release);
                             let _ = app_clone.emit(
                                 "recording-status",
                                 RecordingStatusEvent {
@@ -369,6 +372,7 @@ impl RecorderManager {
         let cursor_samples = Arc::new(Mutex::new(Vec::<CursorSample>::with_capacity(4096)));
         let keystrokes = Arc::new(Mutex::new(Vec::<KeystrokeEvent>::new()));
 
+        let started_for_cursor = Arc::clone(&capture_started);
         let bounds_clone = req.bounds.clone();
         let paused_clone = Arc::clone(&paused);
         let stop_clone = Arc::clone(&stop_flag);
@@ -376,15 +380,23 @@ impl RecorderManager {
         let keystrokes_clone = Arc::clone(&keystrokes);
         let track_keys = req.capture_keystrokes;
         let cursor_thread = thread::spawn(move || {
-            let mut active_ms: u64 = 0;
+            let spawn_t0 = Instant::now();
+            while !stop_clone.load(Ordering::Relaxed)
+                && !started_for_cursor.load(Ordering::Acquire)
+                && spawn_t0.elapsed() < Duration::from_millis(1200)
+            {
+                thread::sleep(Duration::from_millis(8));
+            }
+            let mut active_dur = Duration::ZERO;
             let mut last_tick = Instant::now();
             let mut last_combo: Option<(String, u64)> = None;
             while !stop_clone.load(Ordering::Relaxed) {
                 let now = Instant::now();
-                let dt = now.duration_since(last_tick).as_millis() as u64;
+                let dt = now.duration_since(last_tick);
                 last_tick = now;
                 if !paused_clone.load(Ordering::Relaxed) {
-                    active_ms = active_ms.saturating_add(dt);
+                    active_dur += dt;
+                    let active_ms = active_dur.as_millis() as u64;
                     let sample = poll_cursor_sample(&bounds_clone, active_ms);
                     if let Ok(mut vec) = samples_clone.lock() {
                         vec.push(sample);

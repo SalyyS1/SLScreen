@@ -1,6 +1,6 @@
 [package]
 name = "slscreen"
-version = "2.3.0"
+version = "2.3.1"
 description = "SLScreen - Crystal Aqua Rust + Tauri v2 screen recorder and demo video studio."
 authors = ["SalyyS1", "Siddharth Vaddem", "OpenScreen contributors"]
 license = "MIT"

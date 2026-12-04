@@ -63,7 +63,7 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.3.0",
+			version: "2.3.1",
 			engine: "Rust + Tauri v2 + Windows Graphics Capture",
 			hasNativeWgc: true,
 			repository: "https://github.com/SalyyS1/SLScreen",

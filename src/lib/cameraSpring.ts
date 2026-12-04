@@ -65,7 +65,7 @@ function sampleRawCursor(
 	return {
 		normX: prev.normX + (s.normX - prev.normX) * alpha,
 		normY: prev.normY + (s.normY - prev.normY) * alpha,
-		clicked: prev.clicked || s.clicked,
+		clicked: prev.clicked || (s.clicked && s.tMs - timeMs <= 16),
 	};
 }
 
