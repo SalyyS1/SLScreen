@@ -1,19 +1,50 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
 	AppInfo,
 	CaptureInventory,
+	LitterboxExpiryId,
+	PublishConfig,
+	PublishedShareItem,
+	PublishProviderId,
 	StartRecordingRequest,
 	StudioPreset,
 	StudioProject,
 	StyleAppearance,
 	TeleprompterState,
 } from "../types";
-import { BUILT_IN_STUDIO_PRESETS } from "./presets";
+import { generateSmartPaceRegions } from "./compositor";
+import { BUILT_IN_STUDIO_PRESETS, DEFAULT_APPEARANCE } from "./presets";
+
+const SHARES_STORAGE_KEY = "slscreen-shares-v21";
+const PUBLISH_CFG_STORAGE_KEY = "slscreen-publish-cfg-v21";
+
+export const DEFAULT_PUBLISH_CONFIG: PublishConfig = {
+	defaultProvider: "catbox",
+	litterboxExpiry: "24h",
+	customEndpointUrl: "",
+	customAuthHeader: "",
+	customResponseJsonKey: "url",
+};
 
 export function isTauriRuntime(): boolean {
 	return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function normalizeProject(p: StudioProject): StudioProject {
+	return {
+		...p,
+		appearance: { ...DEFAULT_APPEARANCE, ...p.appearance },
+		zoomRegions: p.zoomRegions ?? [],
+		speedRegions: p.speedRegions ?? [],
+		captions: p.captions ?? [],
+		cursorSamples: p.cursorSamples ?? [],
+		keystrokes: p.keystrokes ?? [],
+		overlays: p.overlays ?? [],
+		chapters: p.chapters ?? [],
+	};
 }
 
 export function mediaFileUrl(filePath: string): string {
@@ -32,9 +63,9 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.0.0",
+			version: "2.1.0",
 			engine: "Rust + Tauri v2 + Windows Graphics Capture",
-			hasNativeWgc: false,
+			hasNativeWgc: true,
 			repository: "https://github.com/SalyyS1/SLScreen",
 			license: "MIT",
 		};
@@ -49,7 +80,7 @@ export async function getCaptureInventory(): Promise<CaptureInventory> {
 				{
 					id: "display:1",
 					sourceType: "display",
-					name: "Display 1 - Primary (1920x1080)",
+					name: "Display 1 - Primary (1920x1080 @ 60Hz)",
 					displayId: 1,
 					windowHandle: "",
 					x: 0,
@@ -60,8 +91,22 @@ export async function getCaptureInventory(): Promise<CaptureInventory> {
 					thumbnailDataUrl: "",
 				},
 			],
-			windows: [],
-			microphones: [],
+			windows: [
+				{
+					id: "window:studio",
+					sourceType: "window",
+					name: "VS Code - SLScreen Workspace",
+					displayId: 1,
+					windowHandle: "0x001A0F20",
+					x: 80,
+					y: 40,
+					width: 1440,
+					height: 900,
+					isPrimary: false,
+					thumbnailDataUrl: "",
+				},
+			],
+			microphones: [{ id: "mic:default", name: "Studio USB Microphone" }],
 		};
 	}
 	return invoke<CaptureInventory>("get_capture_inventory");
@@ -88,12 +133,14 @@ export async function stopRecording(): Promise<StudioProject> {
 	if (!isTauriRuntime()) {
 		throw new Error("No active native recording session.");
 	}
-	return invoke<StudioProject>("stop_recording");
+	const p = await invoke<StudioProject>("stop_recording");
+	return normalizeProject(p);
 }
 
 export async function listProjects(): Promise<StudioProject[]> {
 	if (!isTauriRuntime()) return [];
-	return invoke<StudioProject[]>("list_projects");
+	const rows = await invoke<StudioProject[]>("list_projects");
+	return rows.map(normalizeProject);
 }
 
 export async function saveProject(project: StudioProject): Promise<StudioProject> {
@@ -108,7 +155,21 @@ export async function removeProject(id: string): Promise<boolean> {
 
 export async function regenerateAutoZoom(project: StudioProject): Promise<StudioProject> {
 	if (!isTauriRuntime()) return project;
-	return invoke<StudioProject>("regenerate_auto_zoom", { project });
+	const updated = await invoke<StudioProject>("regenerate_auto_zoom", { project });
+	return normalizeProject(updated);
+}
+
+export async function autoPaceIdleGaps(project: StudioProject): Promise<StudioProject> {
+	if (!isTauriRuntime()) {
+		const regions = generateSmartPaceRegions(
+			project.cursorSamples,
+			project.zoomRegions,
+			project.durationMs,
+		);
+		return { ...project, speedRegions: regions };
+	}
+	const updated = await invoke<StudioProject>("auto_pace_idle_gaps", { project });
+	return normalizeProject(updated);
 }
 
 export async function pickAndImportVideo(): Promise<StudioProject | null> {
@@ -118,12 +179,13 @@ export async function pickAndImportVideo(): Promise<StudioProject | null> {
 		filters: [{ name: "Video", extensions: ["mp4", "webm", "mkv", "mov"] }],
 	});
 	if (!selected || Array.isArray(selected)) return null;
-	return invoke<StudioProject>("import_video_project", {
+	const imported = await invoke<StudioProject>("import_video_project", {
 		videoPath: selected,
 		durationMs: null,
 		width: null,
 		height: null,
 	});
+	return normalizeProject(imported);
 }
 
 export async function listStylePresets(): Promise<StudioPreset[]> {
@@ -153,7 +215,10 @@ export async function deleteStylePreset(id: string): Promise<boolean> {
 }
 
 export async function toggleTeleprompterWindow(): Promise<boolean> {
-	if (!isTauriRuntime()) return false;
+	if (!isTauriRuntime()) {
+		window.open(`${window.location.origin}/#teleprompter`, "_blank", "width=540,height=420");
+		return true;
+	}
 	return invoke<boolean>("toggle_teleprompter_window");
 }
 
@@ -185,6 +250,116 @@ export async function saveTeleprompterState(state: TeleprompterState): Promise<v
 		return;
 	}
 	return invoke<void>("save_teleprompter", { state });
+}
+
+export async function getPublishConfig(): Promise<PublishConfig> {
+	if (!isTauriRuntime()) {
+		try {
+			const raw = localStorage.getItem(PUBLISH_CFG_STORAGE_KEY);
+			if (raw) return { ...DEFAULT_PUBLISH_CONFIG, ...(JSON.parse(raw) as Partial<PublishConfig>) };
+		} catch {
+			// ignore
+		}
+		return { ...DEFAULT_PUBLISH_CONFIG };
+	}
+	return invoke<PublishConfig>("get_publish_config");
+}
+
+export async function savePublishConfig(config: PublishConfig): Promise<void> {
+	if (!isTauriRuntime()) {
+		try {
+			localStorage.setItem(PUBLISH_CFG_STORAGE_KEY, JSON.stringify(config));
+		} catch {
+			// ignore
+		}
+		return;
+	}
+	return invoke<void>("save_publish_config_cmd", { config });
+}
+
+export async function listPublishedShares(): Promise<PublishedShareItem[]> {
+	if (!isTauriRuntime()) {
+		try {
+			const raw = localStorage.getItem(SHARES_STORAGE_KEY);
+			if (raw) return JSON.parse(raw) as PublishedShareItem[];
+		} catch {
+			// ignore
+		}
+		return [];
+	}
+	return invoke<PublishedShareItem[]>("list_published_shares");
+}
+
+export async function deletePublishedShare(id: string): Promise<boolean> {
+	if (!isTauriRuntime()) {
+		const next = (await listPublishedShares()).filter((s) => s.id !== id);
+		try {
+			localStorage.setItem(SHARES_STORAGE_KEY, JSON.stringify(next));
+		} catch {
+			// ignore
+		}
+		return true;
+	}
+	return invoke<boolean>("delete_published_share", { id });
+}
+
+export async function createTempPublishPath(ext: "mp4" | "gif"): Promise<string> {
+	if (!isTauriRuntime()) return `slscreen-publish.${ext}`;
+	return invoke<string>("create_temp_publish_path", { ext });
+}
+
+export async function publishMediaFile(
+	filePath: string,
+	title: string,
+	provider: PublishProviderId,
+	litterboxExpiry: LitterboxExpiryId,
+	cleanupAfter = false,
+	previewSizeBytes = 2_480_000,
+): Promise<PublishedShareItem> {
+	if (!isTauriRuntime()) {
+		await new Promise((r) => setTimeout(r, 420));
+		const isGif = filePath.toLowerCase().endsWith(".gif");
+		const ext = isGif ? "gif" : "mp4";
+		const slug = Math.random().toString(36).slice(2, 8);
+		const url =
+			provider === "litterbox"
+				? `https://litter.catbox.moe/${slug}.${ext}`
+				: provider === "0x0"
+					? `https://0x0.st/${slug}.${ext}`
+					: `https://files.catbox.moe/${slug}.${ext}`;
+		const item: PublishedShareItem = {
+			id: `share-${Date.now()}`,
+			title: title.trim() || "SLScreen Demo",
+			publicUrl: url,
+			provider,
+			expiresLabel: provider === "litterbox" ? litterboxExpiry : "Permanent",
+			markdownSnippet: isGif ? `![${title}](${url})` : `[${title}](${url})`,
+			sizeBytes: previewSizeBytes,
+			createdAt: new Date().toISOString(),
+		};
+		const prev = await listPublishedShares();
+		try {
+			localStorage.setItem(SHARES_STORAGE_KEY, JSON.stringify([item, ...prev].slice(0, 50)));
+		} catch {
+			// ignore
+		}
+		return item;
+	}
+	return invoke<PublishedShareItem>("publish_media_file", {
+		filePath,
+		title,
+		provider,
+		litterboxExpiry,
+		cleanupAfter,
+	});
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+	if (!isTauriRuntime()) {
+		window.open(url, "_blank", "noopener,noreferrer");
+		return;
+	}
+	await openUrl(url);
 }
 
 export async function pickExportSavePath(

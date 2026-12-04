@@ -1,5 +1,9 @@
 export type AspectRatioId = "16:9" | "9:16" | "1:1" | "4:3";
 export type FrameStyleId = "none" | "macos-dark" | "macos-light" | "win11-dark";
+export type KeystrokePositionId = "bottom-left" | "bottom-right" | "top-center";
+export type OverlayKind = "blur" | "callout";
+export type PublishProviderId = "catbox" | "litterbox" | "0x0" | "custom";
+export type LitterboxExpiryId = "1h" | "12h" | "24h" | "72h";
 
 export interface CaptureBounds {
 	x: number;
@@ -46,6 +50,10 @@ export interface StyleAppearance {
 	webcamRoundness: number;
 	webcamAnchor: string;
 	webcamMirror: boolean;
+	spotlightIntensity: number;
+	cursorTrail: boolean;
+	keystrokeHud: boolean;
+	keystrokePosition: KeystrokePositionId;
 }
 
 export interface StudioPreset {
@@ -88,6 +96,31 @@ export interface CaptionCue {
 	text: string;
 }
 
+export interface KeystrokeEvent {
+	id: string;
+	startMs: number;
+	endMs: number;
+	keys: string;
+}
+
+export interface OverlayRegion {
+	id: string;
+	kind: OverlayKind;
+	startMs: number;
+	endMs: number;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	label: string;
+}
+
+export interface ChapterMarker {
+	id: string;
+	tMs: number;
+	title: string;
+}
+
 export interface StudioProject {
 	id: string;
 	title: string;
@@ -105,6 +138,28 @@ export interface StudioProject {
 	speedRegions: SpeedRegion[];
 	captions: CaptionCue[];
 	cursorSamples: CursorSample[];
+	keystrokes: KeystrokeEvent[];
+	overlays: OverlayRegion[];
+	chapters: ChapterMarker[];
+}
+
+export interface PublishConfig {
+	defaultProvider: PublishProviderId;
+	litterboxExpiry: LitterboxExpiryId;
+	customEndpointUrl: string;
+	customAuthHeader: string;
+	customResponseJsonKey: string;
+}
+
+export interface PublishedShareItem {
+	id: string;
+	title: string;
+	publicUrl: string;
+	provider: string;
+	expiresLabel: string;
+	markdownSnippet: string;
+	sizeBytes: number;
+	createdAt: string;
 }
 
 export interface TeleprompterState {
@@ -126,6 +181,7 @@ export interface StartRecordingRequest {
 	captureMic: boolean;
 	microphoneDeviceName: string;
 	captureCursor: boolean;
+	captureKeystrokes: boolean;
 	webcamEnabled: boolean;
 	webcamDeviceName: string;
 	hideDesktopIcons: boolean;

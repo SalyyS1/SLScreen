@@ -41,6 +41,38 @@ pub struct CaptionCue {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeystrokeEvent {
+    pub id: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub keys: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayRegion {
+    pub id: String,
+    pub kind: String,
+    pub start_ms: u64,
+    pub end_ms: u64,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterMarker {
+    pub id: String,
+    pub t_ms: u64,
+    pub title: String,
+}
+
 /// Generates non-overlapping smooth click-follow zoom regions from recorded cursor samples.
 pub fn generate_auto_zoom_regions(samples: &[CursorSample], duration_ms: u64) -> Vec<ZoomRegion> {
     if samples.is_empty() || duration_ms < 500 {
@@ -123,6 +155,100 @@ pub fn sample_cursor_at(samples: &[CursorSample], t_ms: u64) -> Option<(f64, f64
     Some((nx, ny, a.clicked || b.clicked))
 }
 
+/// Detects idle stretches (>= 2200ms) outside zoom regions and emits 2.2x speed-up intervals.
+pub fn generate_smart_pace_regions(
+    samples: &[CursorSample],
+    zoom_regions: &[ZoomRegion],
+    duration_ms: u64,
+) -> Vec<SpeedRegion> {
+    if samples.len() < 2 || duration_ms < 2500 {
+        return Vec::new();
+    }
+
+    const MIN_IDLE_MS: u64 = 2200;
+    const EDGE_PAD_MS: u64 = 250;
+    const MIN_EMIT_MS: u64 = 1400;
+    const MOVE_THRESHOLD: f64 = 0.015;
+    const PACE_RATE: f64 = 2.2;
+
+    let overlaps_zoom = |t: u64| -> bool {
+        zoom_regions
+            .iter()
+            .any(|z| t >= z.start_ms.saturating_sub(150) && t <= z.end_ms.saturating_add(150))
+    };
+
+    let mut regions: Vec<SpeedRegion> = Vec::new();
+    let mut anchor_idx = 0usize;
+    let mut idle_start: Option<u64> = None;
+
+    for i in 1..samples.len() {
+        let prev = &samples[anchor_idx];
+        let cur = &samples[i];
+        let dx = cur.norm_x - prev.norm_x;
+        let dy = cur.norm_y - prev.norm_y;
+        let moved = (dx * dx + dy * dy).sqrt() >= MOVE_THRESHOLD;
+        let active = cur.clicked || moved || overlaps_zoom(cur.t_ms);
+
+        if active {
+            if let Some(start) = idle_start.take() {
+                let end = samples[i - 1].t_ms.min(duration_ms);
+                if end >= start.saturating_add(MIN_IDLE_MS) {
+                    let s = start.saturating_add(EDGE_PAD_MS);
+                    let e = end.saturating_sub(EDGE_PAD_MS);
+                    if e >= s.saturating_add(MIN_EMIT_MS) {
+                        regions.push(SpeedRegion {
+                            id: format!("pace-{}", Uuid::new_v4()),
+                            start_ms: s,
+                            end_ms: e,
+                            rate: PACE_RATE,
+                        });
+                    }
+                }
+            }
+            anchor_idx = i;
+        } else if idle_start.is_none() && !overlaps_zoom(prev.t_ms) && !prev.clicked {
+            idle_start = Some(prev.t_ms);
+        }
+    }
+
+    if let Some(start) = idle_start {
+        let end = samples.last().map(|s| s.t_ms).unwrap_or(0).min(duration_ms);
+        if end >= start.saturating_add(MIN_IDLE_MS) {
+            let s = start.saturating_add(EDGE_PAD_MS);
+            let e = end.saturating_sub(EDGE_PAD_MS);
+            if e >= s.saturating_add(MIN_EMIT_MS) {
+                regions.push(SpeedRegion {
+                    id: format!("pace-{}", Uuid::new_v4()),
+                    start_ms: s,
+                    end_ms: e,
+                    rate: PACE_RATE,
+                });
+            }
+        }
+    }
+
+    regions
+}
+
+/// Formats sorted chapter markers into social-ready `MM:SS Title` lines.
+pub fn format_chapters_block(chapters: &[ChapterMarker]) -> String {
+    let mut sorted: Vec<&ChapterMarker> = chapters
+        .iter()
+        .filter(|c| !c.title.trim().is_empty())
+        .collect();
+    sorted.sort_by_key(|c| c.t_ms);
+    sorted
+        .into_iter()
+        .map(|c| {
+            let total_sec = c.t_ms / 1000;
+            let mins = total_sec / 60;
+            let secs = total_sec % 60;
+            format!("{mins:02}:{secs:02} {}", c.title.trim())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,5 +290,51 @@ mod tests {
         assert!((x - 0.5).abs() < 1e-6);
         assert!((y - 0.25).abs() < 1e-6);
         assert!(clicked);
+    }
+
+    #[test]
+    fn generates_smart_pace_regions_for_idle_gaps_outside_zoom() {
+        let samples = vec![
+            mk(0, 0.2, 0.2, false),
+            mk(1000, 0.201, 0.201, false),
+            mk(2500, 0.202, 0.201, false),
+            mk(3600, 0.202, 0.202, false),
+            mk(4000, 0.6, 0.5, true),
+            mk(5000, 0.6, 0.5, false),
+            mk(8200, 0.601, 0.501, false),
+        ];
+        let zooms = vec![ZoomRegion {
+            id: "z1".to_string(),
+            start_ms: 4800,
+            end_ms: 6500,
+            zoom: 1.85,
+            focus_x: 0.6,
+            focus_y: 0.5,
+        }];
+        let pace = generate_smart_pace_regions(&samples, &zooms, 9000);
+        assert_eq!(pace.len(), 1);
+        assert_eq!(pace[0].start_ms, 250);
+        assert_eq!(pace[0].end_ms, 3350);
+        assert!((pace[0].rate - 2.2).abs() < 1e-6);
+    }
+
+    #[test]
+    fn formats_sorted_chapter_timestamps() {
+        let chapters = vec![
+            ChapterMarker {
+                id: "c2".to_string(),
+                t_ms: 65_000,
+                title: "Quick Publish".to_string(),
+            },
+            ChapterMarker {
+                id: "c1".to_string(),
+                t_ms: 0,
+                title: "Intro".to_string(),
+            },
+        ];
+        assert_eq!(
+            format_chapters_block(&chapters),
+            "00:00 Intro\n01:05 Quick Publish"
+        );
     }
 }

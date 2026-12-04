@@ -13,6 +13,10 @@ export const DEFAULT_APPEARANCE: StyleAppearance = {
 	webcamRoundness: 0.25,
 	webcamAnchor: "bottom-right",
 	webcamMirror: true,
+	spotlightIntensity: 0,
+	cursorTrail: false,
+	keystrokeHud: true,
+	keystrokePosition: "bottom-left",
 };
 
 export const BUILT_IN_STUDIO_PRESETS: readonly StudioPreset[] = [
@@ -29,6 +33,7 @@ export const BUILT_IN_STUDIO_PRESETS: readonly StudioPreset[] = [
 			padding: 46,
 			borderRadius: 16,
 			shadowIntensity: 0.72,
+			cursorTrail: true,
 		},
 	},
 	{
@@ -44,6 +49,8 @@ export const BUILT_IN_STUDIO_PRESETS: readonly StudioPreset[] = [
 			padding: 28,
 			borderRadius: 18,
 			shadowIntensity: 0.65,
+			spotlightIntensity: 0.32,
+			cursorTrail: true,
 		},
 	},
 	{
@@ -155,6 +162,10 @@ export function sameAppearance(a: StyleAppearance, b: StyleAppearance): boolean 
 		a.padding === b.padding &&
 		a.borderRadius === b.borderRadius &&
 		Math.abs(a.shadowIntensity - b.shadowIntensity) < 0.001 &&
-		a.cursorHighlight === b.cursorHighlight
+		a.cursorHighlight === b.cursorHighlight &&
+		Math.abs((a.spotlightIntensity ?? 0) - (b.spotlightIntensity ?? 0)) < 0.001 &&
+		Boolean(a.cursorTrail) === Boolean(b.cursorTrail) &&
+		Boolean(a.keystrokeHud) === Boolean(b.keystrokeHud) &&
+		(a.keystrokePosition ?? "bottom-left") === (b.keystrokePosition ?? "bottom-left")
 	);
 }

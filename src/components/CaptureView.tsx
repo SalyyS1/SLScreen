@@ -7,6 +7,7 @@ import {
 	Play,
 	RefreshCw,
 	ScrollText,
+	Sparkles,
 	Square,
 	Trash2,
 	Upload,
@@ -36,6 +37,8 @@ interface CaptureViewProps {
 	onOpenProject: (project: StudioProject) => void;
 	onDeleteProject: (id: string) => void;
 	onImportVideo: () => void;
+	onLoadSampleDemo: () => void;
+	sampleBusy: boolean;
 	onToggleTeleprompter: () => void;
 }
 
@@ -62,6 +65,8 @@ export function CaptureView({
 	onOpenProject,
 	onDeleteProject,
 	onImportVideo,
+	onLoadSampleDemo,
+	sampleBusy,
 	onToggleTeleprompter,
 }: CaptureViewProps) {
 	const [selected, setSelected] = useState<CaptureSource | null>(
@@ -73,6 +78,7 @@ export function CaptureView({
 	const [micName, setMicName] = useState("");
 	const [webcamEnabled, setWebcamEnabled] = useState(false);
 	const [cursorTelemetry, setCursorTelemetry] = useState(true);
+	const [captureKeystrokes, setCaptureKeystrokes] = useState(true);
 	const [hideDesktopIcons, setHideDesktopIcons] = useState(false);
 	const [countdown3s, setCountdown3s] = useState(true);
 
@@ -103,6 +109,7 @@ export function CaptureView({
 				captureMic: micEnabled,
 				microphoneDeviceName: micName,
 				captureCursor: cursorTelemetry,
+				captureKeystrokes,
 				webcamEnabled,
 				webcamDeviceName: "",
 				hideDesktopIcons,
@@ -172,6 +179,15 @@ export function CaptureView({
 							<div className="section-header">
 								<span className="section-title">{t("displaysTitle")}</span>
 								<div style={{ display: "flex", gap: 8 }}>
+									<button
+										type="button"
+										className="btn btn-primary btn-sm"
+										onClick={onLoadSampleDemo}
+										disabled={busy || sampleBusy}
+									>
+										<Sparkles size={14} />
+										{sampleBusy ? t("loadingDemo") : t("tryDemoTake")}
+									</button>
 									<button
 										type="button"
 										className="btn btn-sm"
@@ -377,6 +393,16 @@ export function CaptureView({
 								checked={cursorTelemetry}
 								disabled={busy}
 								onChange={(e) => setCursorTelemetry(e.target.checked)}
+							/>
+						</label>
+
+						<label className="toggle-row">
+							<span>{t("captureKeystrokes")}</span>
+							<input
+								type="checkbox"
+								checked={captureKeystrokes}
+								disabled={busy}
+								onChange={(e) => setCaptureKeystrokes(e.target.checked)}
 							/>
 						</label>
 

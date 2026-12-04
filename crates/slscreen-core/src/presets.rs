@@ -3,6 +3,14 @@ use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
+fn default_keystroke_hud() -> bool {
+    true
+}
+
+fn default_keystroke_position() -> String {
+    "bottom-left".to_string()
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StyleAppearance {
@@ -18,6 +26,14 @@ pub struct StyleAppearance {
     pub webcam_roundness: f64,
     pub webcam_anchor: String,
     pub webcam_mirror: bool,
+    #[serde(default)]
+    pub spotlight_intensity: f64,
+    #[serde(default)]
+    pub cursor_trail: bool,
+    #[serde(default = "default_keystroke_hud")]
+    pub keystroke_hud: bool,
+    #[serde(default = "default_keystroke_position")]
+    pub keystroke_position: String,
 }
 
 impl Default for StyleAppearance {
@@ -35,6 +51,10 @@ impl Default for StyleAppearance {
             webcam_roundness: 0.25,
             webcam_anchor: "bottom-right".to_string(),
             webcam_mirror: true,
+            spotlight_intensity: 0.0,
+            cursor_trail: false,
+            keystroke_hud: true,
+            keystroke_position: "bottom-left".to_string(),
         }
     }
 }
@@ -64,6 +84,7 @@ pub fn built_in_presets() -> Vec<StudioPreset> {
                 padding: 46,
                 border_radius: 16,
                 shadow_intensity: 0.72,
+                cursor_trail: true,
                 ..base.clone()
             },
         },
@@ -79,6 +100,8 @@ pub fn built_in_presets() -> Vec<StudioPreset> {
                 padding: 28,
                 border_radius: 18,
                 shadow_intensity: 0.65,
+                spotlight_intensity: 0.32,
+                cursor_trail: true,
                 ..base.clone()
             },
         },

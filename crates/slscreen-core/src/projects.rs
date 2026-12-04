@@ -1,4 +1,6 @@
-use crate::cursor_zoom::{CaptionCue, CursorSample, SpeedRegion, ZoomRegion};
+use crate::cursor_zoom::{
+    CaptionCue, ChapterMarker, CursorSample, KeystrokeEvent, OverlayRegion, SpeedRegion, ZoomRegion,
+};
 use crate::presets::StyleAppearance;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -26,6 +28,12 @@ pub struct StudioProject {
     pub captions: Vec<CaptionCue>,
     #[serde(default)]
     pub cursor_samples: Vec<CursorSample>,
+    #[serde(default)]
+    pub keystrokes: Vec<KeystrokeEvent>,
+    #[serde(default)]
+    pub overlays: Vec<OverlayRegion>,
+    #[serde(default)]
+    pub chapters: Vec<ChapterMarker>,
 }
 
 impl StudioProject {
@@ -57,6 +65,9 @@ impl StudioProject {
             speed_regions: Vec::new(),
             captions: Vec::new(),
             cursor_samples,
+            keystrokes: Vec::new(),
+            overlays: Vec::new(),
+            chapters: Vec::new(),
         }
     }
 }

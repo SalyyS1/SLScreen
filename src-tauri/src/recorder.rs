@@ -1,7 +1,7 @@
 use chrono::Local;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use slscreen_core::cursor_zoom::{generate_auto_zoom_regions, CursorSample};
+use slscreen_core::cursor_zoom::{generate_auto_zoom_regions, CursorSample, KeystrokeEvent};
 use slscreen_core::projects::{upsert_project, StudioProject};
 use slscreen_core::wgc_protocol::{parse_wgc_stdout_line, CaptureBounds, WgcCaptureConfig, WgcStdoutEvent};
 use std::fs;
@@ -15,6 +15,10 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
 static EMBEDDED_WGC_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/wgc-capture.bin"));
+
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +34,8 @@ pub struct StartRecordingRequest {
     pub capture_mic: bool,
     pub microphone_device_name: String,
     pub capture_cursor: bool,
+    #[serde(default = "default_true")]
+    pub capture_keystrokes: bool,
     pub webcam_enabled: bool,
     pub webcam_device_name: String,
     pub hide_desktop_icons: bool,
@@ -51,6 +57,7 @@ struct ActiveSession {
     paused: Arc<AtomicBool>,
     stop_flag: Arc<AtomicBool>,
     cursor_samples: Arc<Mutex<Vec<CursorSample>>>,
+    keystrokes: Arc<Mutex<Vec<KeystrokeEvent>>>,
     cursor_thread: Option<JoinHandle<()>>,
     stdout_thread: Option<JoinHandle<Option<(String, Option<String>)>>>,
     output_path: PathBuf,
@@ -132,6 +139,90 @@ fn poll_cursor_sample(_bounds: &CaptureBounds, t_ms: u64) -> CursorSample {
         norm_y: 0.5,
         clicked: false,
     }
+}
+
+#[cfg(target_os = "windows")]
+fn poll_shortcut_combo() -> Option<String> {
+    use winapi::um::winuser::{
+        GetAsyncKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_F1, VK_F12,
+        VK_LEFT, VK_LWIN, VK_MENU, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB,
+        VK_UP,
+    };
+
+    let down = |vk: i32| -> bool { unsafe { (GetAsyncKeyState(vk) as u16 & 0x8000) != 0 } };
+    let ctrl = down(VK_CONTROL);
+    let alt = down(VK_MENU);
+    let shift = down(VK_SHIFT);
+    let win = down(VK_LWIN) || down(VK_RWIN);
+    let has_mod = ctrl || alt || win;
+
+    let mut key_name: Option<String> = None;
+
+    for vk in VK_F1..=VK_F12 {
+        if down(vk) {
+            key_name = Some(format!("F{}", (vk - VK_F1) + 1));
+            break;
+        }
+    }
+
+    if key_name.is_none() && has_mod {
+        for vk in 0x41i32..=0x5Ai32 {
+            if down(vk) {
+                key_name = Some(((vk as u8) as char).to_string());
+                break;
+            }
+        }
+    }
+    if key_name.is_none() && has_mod {
+        for vk in 0x30i32..=0x39i32 {
+            if down(vk) {
+                key_name = Some(((vk as u8) as char).to_string());
+                break;
+            }
+        }
+    }
+    if key_name.is_none() && has_mod {
+        let specials = [
+            (VK_TAB, "Tab"),
+            (VK_RETURN, "Enter"),
+            (VK_SPACE, "Space"),
+            (VK_ESCAPE, "Esc"),
+            (VK_BACK, "Backspace"),
+            (VK_DELETE, "Del"),
+            (VK_LEFT, "Left"),
+            (VK_RIGHT, "Right"),
+            (VK_UP, "Up"),
+            (VK_DOWN, "Down"),
+        ];
+        for (vk, label) in specials {
+            if down(vk) {
+                key_name = Some(label.to_string());
+                break;
+            }
+        }
+    }
+
+    let primary = key_name?;
+    let mut parts: Vec<String> = Vec::with_capacity(4);
+    if ctrl {
+        parts.push("Ctrl".to_string());
+    }
+    if win {
+        parts.push("Win".to_string());
+    }
+    if alt {
+        parts.push("Alt".to_string());
+    }
+    if shift {
+        parts.push("Shift".to_string());
+    }
+    parts.push(primary);
+    Some(parts.join(" + "))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn poll_shortcut_combo() -> Option<String> {
+    None
 }
 
 impl RecorderManager {
@@ -276,14 +367,18 @@ impl RecorderManager {
         let paused = Arc::new(AtomicBool::new(false));
         let stop_flag = Arc::new(AtomicBool::new(false));
         let cursor_samples = Arc::new(Mutex::new(Vec::<CursorSample>::with_capacity(4096)));
+        let keystrokes = Arc::new(Mutex::new(Vec::<KeystrokeEvent>::new()));
 
         let bounds_clone = req.bounds.clone();
         let paused_clone = Arc::clone(&paused);
         let stop_clone = Arc::clone(&stop_flag);
         let samples_clone = Arc::clone(&cursor_samples);
+        let keystrokes_clone = Arc::clone(&keystrokes);
+        let track_keys = req.capture_keystrokes;
         let cursor_thread = thread::spawn(move || {
             let mut active_ms: u64 = 0;
             let mut last_tick = Instant::now();
+            let mut last_combo: Option<(String, u64)> = None;
             while !stop_clone.load(Ordering::Relaxed) {
                 let now = Instant::now();
                 let dt = now.duration_since(last_tick).as_millis() as u64;
@@ -293,6 +388,25 @@ impl RecorderManager {
                     let sample = poll_cursor_sample(&bounds_clone, active_ms);
                     if let Ok(mut vec) = samples_clone.lock() {
                         vec.push(sample);
+                    }
+                    if track_keys {
+                        if let Some(combo) = poll_shortcut_combo() {
+                            let is_dup = last_combo
+                                .as_ref()
+                                .map(|(k, t)| k == &combo && active_ms.saturating_sub(*t) < 650)
+                                .unwrap_or(false);
+                            if !is_dup {
+                                last_combo = Some((combo.clone(), active_ms));
+                                if let Ok(mut ks) = keystrokes_clone.lock() {
+                                    ks.push(KeystrokeEvent {
+                                        id: format!("key-{}", uuid::Uuid::new_v4()),
+                                        start_ms: active_ms,
+                                        end_ms: active_ms.saturating_add(1500),
+                                        keys: combo,
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
                 thread::sleep(Duration::from_millis(12));
@@ -312,6 +426,7 @@ impl RecorderManager {
             paused,
             stop_flag,
             cursor_samples,
+            keystrokes,
             cursor_thread: Some(cursor_thread),
             stdout_thread: Some(stdout_thread),
             output_path,
@@ -408,6 +523,11 @@ impl RecorderManager {
             .lock()
             .map(|v| v.clone())
             .unwrap_or_default();
+        let recorded_keys = session
+            .keystrokes
+            .lock()
+            .map(|v| v.clone())
+            .unwrap_or_default();
 
         let duration_ms = samples
             .last()
@@ -431,7 +551,7 @@ impl RecorderManager {
         };
 
         let zoom_regions = generate_auto_zoom_regions(&samples, duration_ms);
-        let project = StudioProject::new(
+        let mut project = StudioProject::new(
             session.title,
             final_video,
             final_webcam,
@@ -442,6 +562,7 @@ impl RecorderManager {
             zoom_regions,
             samples,
         );
+        project.keystrokes = recorded_keys;
         let saved = upsert_project(projects_index, project)?;
 
         let _ = app.emit(

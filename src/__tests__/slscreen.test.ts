@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import { STRINGS } from "../i18n/strings";
 import {
 	evaluateCaptionAt,
+	evaluateKeystrokeAt,
+	evaluateOverlaysAt,
 	evaluateSpeedAt,
 	evaluateZoomAt,
+	formatChaptersBlock,
+	generateSmartPaceRegions,
 	resolveOutputDimensions,
 	sampleCursorAt,
 } from "../lib/compositor";
 import { buildExportTimelineSamples } from "../lib/exporter";
 import { GifLoopEncoder } from "../lib/gifEncoder";
 import { BUILT_IN_STUDIO_PRESETS, DEFAULT_APPEARANCE, sameAppearance } from "../lib/presets";
+import { encodeQrSvgPath } from "../lib/qrSvg";
 import {
 	countWordsFromHtml,
 	DEMO_SCRIPT_TEMPLATE_HTML,
@@ -18,14 +23,19 @@ import {
 } from "../lib/teleprompterMath";
 import type { StudioProject } from "../types";
 
-describe("i18n bilingual parity", () => {
-	it("has 100% matching keys between Vietnamese and English", () => {
+describe("i18n bilingual parity and ASCII punctuation rules", () => {
+	it("has 100% matching keys between Vietnamese and English with no banned characters", () => {
 		const viKeys = Object.keys(STRINGS.vi).sort();
 		const enKeys = Object.keys(STRINGS.en).sort();
 		expect(viKeys).toEqual(enKeys);
+		const banned = /[\u2013\u2014\u{1F300}-\u{1FAFF}]/u;
 		for (const k of enKeys) {
-			expect(STRINGS.vi[k as keyof typeof STRINGS.vi].trim().length).toBeGreaterThan(0);
-			expect(STRINGS.en[k as keyof typeof STRINGS.en].trim().length).toBeGreaterThan(0);
+			const viVal = STRINGS.vi[k as keyof typeof STRINGS.vi];
+			const enVal = STRINGS.en[k as keyof typeof STRINGS.en];
+			expect(viVal.trim().length).toBeGreaterThan(0);
+			expect(enVal.trim().length).toBeGreaterThan(0);
+			expect(banned.test(viVal)).toBe(false);
+			expect(banned.test(enVal)).toBe(false);
 		}
 	});
 });
@@ -56,7 +66,7 @@ describe("compositor math and timeline sampling", () => {
 		expect(resolveOutputDimensions("4:3", 720)).toEqual({ width: 960, height: 720 });
 	});
 
-	it("evaluates eased zoom, speed regions, captions, and interpolated cursor", () => {
+	it("evaluates eased zoom, speed regions, captions, keystrokes, overlays, and cursor", () => {
 		const zoom = evaluateZoomAt(
 			[{ id: "z1", startMs: 1000, endMs: 3000, zoom: 2.0, focusX: 0.3, focusY: 0.4 }],
 			2000,
@@ -71,6 +81,32 @@ describe("compositor math and timeline sampling", () => {
 			evaluateCaptionAt([{ id: "c1", startMs: 500, endMs: 1500, text: "Crystal Aqua" }], 900),
 		).toBe("Crystal Aqua");
 
+		const ks = evaluateKeystrokeAt(
+			[{ id: "k1", startMs: 1000, endMs: 2500, keys: "Ctrl + Shift + B" }],
+			1750,
+		);
+		expect(ks?.keys).toBe("Ctrl + Shift + B");
+		expect(ks?.opacity).toBeCloseTo(1, 2);
+
+		const ov = evaluateOverlaysAt(
+			[
+				{
+					id: "ov1",
+					kind: "blur",
+					startMs: 0,
+					endMs: 4000,
+					x: 0.2,
+					y: 0.4,
+					w: 0.3,
+					h: 0.1,
+					label: "Hidden",
+				},
+			],
+			1200,
+		);
+		expect(ov).toHaveLength(1);
+		expect(ov[0].kind).toBe("blur");
+
 		const cur = sampleCursorAt(
 			[
 				{ tMs: 0, x: 0, y: 0, normX: 0, normY: 0, clicked: false },
@@ -80,6 +116,24 @@ describe("compositor math and timeline sampling", () => {
 		);
 		expect(cur?.normX).toBeCloseTo(0.5, 4);
 		expect(cur?.clicked).toBe(true);
+	});
+
+	it("detects idle cursor gaps for Smart Pace and formats chapter timestamps", () => {
+		const samples = [
+			{ tMs: 0, x: 200, y: 200, normX: 0.2, normY: 0.2, clicked: false },
+			{ tMs: 1200, x: 201, y: 200, normX: 0.201, normY: 0.2, clicked: false },
+			{ tMs: 3600, x: 201, y: 201, normX: 0.201, normY: 0.201, clicked: false },
+			{ tMs: 4000, x: 700, y: 500, normX: 0.7, normY: 0.5, clicked: true },
+		];
+		const paced = generateSmartPaceRegions(samples, [], 5000);
+		expect(paced).toHaveLength(1);
+		expect(paced[0].rate).toBeCloseTo(2.2, 2);
+
+		const block = formatChaptersBlock([
+			{ id: "c2", tMs: 75_000, title: "Quick Publish" },
+			{ id: "c1", tMs: 0, title: "Intro" },
+		]);
+		expect(block).toBe("00:00 Intro\n01:15 Quick Publish");
 	});
 
 	it("advances export timeline faster inside speed regions", () => {
@@ -100,9 +154,23 @@ describe("compositor math and timeline sampling", () => {
 			speedRegions: [{ id: "sp1", startMs: 0, endMs: 2000, rate: 2 }],
 			captions: [],
 			cursorSamples: [],
+			keystrokes: [],
+			overlays: [],
+			chapters: [],
 		};
 		const frames = buildExportTimelineSamples(proj, 30);
 		expect(frames.length).toBe(30);
+	});
+});
+
+describe("QR Code SVG encoder", () => {
+	it("generates a deterministic Version 3+ SVG QR matrix for public share URLs", () => {
+		const res = encodeQrSvgPath("https://files.catbox.moe/slscreen21.mp4");
+		expect(res.version).toBeGreaterThanOrEqual(3);
+		expect(res.size).toBe(17 + res.version * 4 + 4);
+		expect(res.pathD.startsWith("M")).toBe(true);
+		// Top-left finder corner (0,0) is always dark
+		expect(res.modules[0]).toBe(1);
 	});
 });
 

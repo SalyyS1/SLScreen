@@ -1,6 +1,6 @@
 [package]
 name = "slscreen"
-version = "2.0.0"
+version = "2.1.0"
 description = "SLScreen - Crystal Aqua Rust + Tauri v2 screen recorder and demo video studio."
 authors = ["SalyyS1", "Siddharth Vaddem", "OpenScreen contributors"]
 license = "MIT"
@@ -29,6 +29,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]

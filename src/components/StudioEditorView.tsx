@@ -1,21 +1,32 @@
 import {
 	ArrowLeft,
+	Bookmark,
 	Check,
 	Copy,
 	Download,
+	EyeOff,
 	FolderOpen,
+	Keyboard,
 	Pause,
 	Play,
 	Plus,
 	Redo2,
+	Share2,
 	Sparkles,
+	SquareDashed,
 	SwatchBook,
 	Trash2,
 	Undo2,
+	Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StringKey } from "../i18n/strings";
-import { evaluateSpeedAt, renderStudioFrame, resolveOutputDimensions } from "../lib/compositor";
+import {
+	evaluateSpeedAt,
+	formatChaptersBlock,
+	renderStudioFrame,
+	resolveOutputDimensions,
+} from "../lib/compositor";
 import {
 	type ExportFormat,
 	type ExportProgress,
@@ -27,10 +38,12 @@ import { mediaFileUrl, openInFolder, pickExportSavePath } from "../lib/tauriBrid
 import type {
 	AspectRatioId,
 	FrameStyleId,
+	KeystrokePositionId,
 	StudioPreset,
 	StudioProject,
 	StyleAppearance,
 } from "../types";
+import { QuickPublishModal } from "./QuickPublishModal";
 
 interface StudioEditorViewProps {
 	t: (k: StringKey) => string;
@@ -38,6 +51,7 @@ interface StudioEditorViewProps {
 	presets: StudioPreset[];
 	onChangeProject: (next: StudioProject) => void;
 	onAutoZoom: () => void;
+	onAutoPace: () => void;
 	onCreatePreset: (name: string, appearance: StyleAppearance) => Promise<void>;
 	onDeletePreset: (id: string) => Promise<void>;
 	onBackToCapture: () => void;
@@ -56,6 +70,7 @@ export function StudioEditorView({
 	presets,
 	onChangeProject,
 	onAutoZoom,
+	onAutoPace,
 	onCreatePreset,
 	onDeletePreset,
 	onBackToCapture,
@@ -70,6 +85,12 @@ export function StudioEditorView({
 	const [presetsOpen, setPresetsOpen] = useState(false);
 	const [newPresetName, setNewPresetName] = useState("");
 	const [captionInput, setCaptionInput] = useState("");
+	const [keystrokeInput, setKeystrokeInput] = useState("Ctrl + Shift + P");
+	const [chapterInput, setChapterInput] = useState("");
+	const [copiedChapters, setCopiedChapters] = useState(false);
+
+	const [publishOpen, setPublishOpen] = useState(false);
+	const [publishExistingPath, setPublishExistingPath] = useState<string | null>(null);
 
 	const [exportOpen, setExportOpen] = useState(false);
 	const [exportFormat, setExportFormat] = useState<ExportFormat>("mp4");
@@ -257,6 +278,74 @@ export function StudioEditorView({
 			],
 		});
 		setCaptionInput("");
+	};
+
+	const addKeystrokeAtPlayhead = () => {
+		const keys = keystrokeInput.trim() || "Ctrl + Shift + P";
+		const startMs = Math.max(0, Math.round(currentMs));
+		const endMs = Math.min(project.durationMs, startMs + 1800);
+		commitChange({
+			...project,
+			keystrokes: [
+				...(project.keystrokes ?? []),
+				{
+					id: `key-${Date.now()}`,
+					startMs,
+					endMs: Math.max(startMs + 500, endMs),
+					keys,
+				},
+			],
+		});
+	};
+
+	const addOverlayAtPlayhead = (kind: "blur" | "callout") => {
+		const startMs = Math.max(0, Math.round(currentMs));
+		const endMs = Math.min(project.durationMs, startMs + 3200);
+		commitChange({
+			...project,
+			overlays: [
+				...(project.overlays ?? []),
+				{
+					id: `${kind}-${Date.now()}`,
+					kind,
+					startMs,
+					endMs: Math.max(startMs + 600, endMs),
+					x: kind === "blur" ? 0.24 : 0.62,
+					y: kind === "blur" ? 0.48 : 0.14,
+					w: kind === "blur" ? 0.4 : 0.3,
+					h: kind === "blur" ? 0.11 : 0.16,
+					label: kind === "blur" ? t("blurBadge") : t("calloutBadge"),
+				},
+			],
+		});
+	};
+
+	const addChapterAtPlayhead = () => {
+		const title = chapterInput.trim() || `Chapter ${(project.chapters?.length ?? 0) + 1}`;
+		commitChange({
+			...project,
+			chapters: [
+				...(project.chapters ?? []),
+				{
+					id: `ch-${Date.now()}`,
+					tMs: Math.max(0, Math.round(currentMs)),
+					title,
+				},
+			],
+		});
+		setChapterInput("");
+	};
+
+	const copyChapters = async () => {
+		const block = formatChaptersBlock(project.chapters);
+		if (!block) return;
+		try {
+			await navigator.clipboard.writeText(block);
+			setCopiedChapters(true);
+			setTimeout(() => setCopiedChapters(false), 1800);
+		} catch {
+			// clipboard unavailable
+		}
 	};
 
 	const runExport = async () => {
@@ -467,7 +556,7 @@ export function StudioEditorView({
 
 							<button
 								type="button"
-								className="btn btn-primary btn-sm"
+								className="btn btn-sm"
 								onClick={() => {
 									setExportOpen(true);
 									setExportSavedPath(null);
@@ -476,6 +565,18 @@ export function StudioEditorView({
 							>
 								<Download size={14} />
 								{t("exportBtn")}
+							</button>
+
+							<button
+								type="button"
+								className="btn btn-primary btn-sm"
+								onClick={() => {
+									setPublishExistingPath(null);
+									setPublishOpen(true);
+								}}
+							>
+								<Share2 size={14} />
+								{t("quickPublishBtn")}
 							</button>
 						</div>
 					</div>
@@ -518,11 +619,31 @@ export function StudioEditorView({
 								<Sparkles size={13} />
 								{t("autoZoomBtn")}
 							</button>
+							<button type="button" className="btn btn-sm" onClick={onAutoPace}>
+								<Zap size={13} />
+								{t("smartPaceBtn")}
+							</button>
 							<button type="button" className="btn btn-sm" onClick={addZoomAtPlayhead}>
 								{t("addZoomBtn")}
 							</button>
 							<button type="button" className="btn btn-sm" onClick={addSpeedAtPlayhead}>
 								{t("addSpeedBtn")}
+							</button>
+							<button
+								type="button"
+								className="btn btn-sm"
+								onClick={() => addOverlayAtPlayhead("blur")}
+							>
+								<EyeOff size={13} />
+								{t("addBlurBtn")}
+							</button>
+							<button
+								type="button"
+								className="btn btn-sm"
+								onClick={() => addOverlayAtPlayhead("callout")}
+							>
+								<SquareDashed size={13} />
+								{t("addCalloutBtn")}
 							</button>
 						</div>
 					</div>
@@ -602,6 +723,25 @@ export function StudioEditorView({
 								}}
 							>
 								{s.rate}x
+							</div>
+						))}
+						{(project.keystrokes ?? []).map((k) => (
+							<div
+								key={k.id}
+								className="timeline-pill"
+								style={{
+									left: `${(k.startMs / duration) * 100}%`,
+									width: `${Math.max(3, ((k.endMs - k.startMs) / duration) * 100)}%`,
+									top: 15,
+									bottom: 2,
+									background: "rgba(99, 102, 241, 0.36)",
+									border: "1px solid #818cf8",
+									color: "var(--fg)",
+									fontSize: 9,
+								}}
+								title={k.keys}
+							>
+								{k.keys}
 							</div>
 						))}
 						<div className="playhead-line" style={{ left: `${(currentMs / duration) * 100}%` }} />
@@ -755,6 +895,182 @@ export function StudioEditorView({
 							onChange={(e) => updateAppearance({ cursorHighlight: e.target.checked })}
 						/>
 					</label>
+
+					<div className="section-title" style={{ marginTop: 4 }}>
+						{t("sectionEffects")}
+					</div>
+
+					<label style={{ fontSize: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+						<span>
+							{t("spotlightLabel")}:{" "}
+							{Math.round((project.appearance.spotlightIntensity ?? 0) * 100)}%
+						</span>
+						<input
+							type="range"
+							min={0}
+							max={75}
+							value={Math.round((project.appearance.spotlightIntensity ?? 0) * 100)}
+							style={{ accentColor: "var(--accent)" }}
+							onChange={(e) =>
+								updateAppearance({ spotlightIntensity: Number(e.target.value) / 100 })
+							}
+						/>
+					</label>
+
+					<label className="toggle-row">
+						<span>{t("cursorTrailLabel")}</span>
+						<input
+							type="checkbox"
+							checked={Boolean(project.appearance.cursorTrail)}
+							onChange={(e) => updateAppearance({ cursorTrail: e.target.checked })}
+						/>
+					</label>
+
+					<label className="toggle-row">
+						<span>{t("keystrokeHudLabel")}</span>
+						<input
+							type="checkbox"
+							checked={project.appearance.keystrokeHud ?? true}
+							onChange={(e) => updateAppearance({ keystrokeHud: e.target.checked })}
+						/>
+					</label>
+
+					{project.appearance.keystrokeHud !== false ? (
+						<div>
+							<div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+								{t("keystrokePosLabel")}
+							</div>
+							<div className="chip-row" style={{ marginBottom: 8 }}>
+								{(
+									[
+										["bottom-left", t("posBottomLeft")],
+										["bottom-right", t("posBottomRight")],
+										["top-center", t("posTopCenter")],
+									] as Array<[KeystrokePositionId, string]>
+								).map(([pos, label]) => (
+									<button
+										key={pos}
+										type="button"
+										className={`chip-btn${(project.appearance.keystrokePosition ?? "bottom-left") === pos ? " active" : ""}`}
+										onClick={() => updateAppearance({ keystrokePosition: pos })}
+									>
+										{label}
+									</button>
+								))}
+							</div>
+							<div style={{ display: "flex", gap: 6 }}>
+								<input
+									className="input-field"
+									value={keystrokeInput}
+									placeholder={t("keystrokePlaceholder")}
+									onChange={(e) => setKeystrokeInput(e.target.value)}
+								/>
+								<button type="button" className="btn btn-sm" onClick={addKeystrokeAtPlayhead}>
+									<Keyboard size={13} />
+								</button>
+							</div>
+						</div>
+					) : null}
+
+					{(project.overlays ?? []).length > 0 ? (
+						<div>
+							<div className="section-title" style={{ marginBottom: 6 }}>
+								{t("overlaysSection")} ({project.overlays.length})
+							</div>
+							<div className="inspector-mini-list">
+								{project.overlays.map((ov) => (
+									<div key={ov.id} className="inspector-mini-row">
+										<span style={{ fontSize: 12 }}>
+											{ov.kind === "blur" ? t("blurBadge") : t("calloutBadge")}:{" "}
+											{ov.label || formatMs(ov.startMs)}
+										</span>
+										<button
+											type="button"
+											className="btn btn-sm"
+											onClick={() =>
+												commitChange({
+													...project,
+													overlays: project.overlays.filter((x) => x.id !== ov.id),
+												})
+											}
+										>
+											<Trash2 size={11} />
+										</button>
+									</div>
+								))}
+							</div>
+						</div>
+					) : null}
+
+					<div>
+						<div
+							style={{
+								display: "flex",
+								alignItems: "center",
+								justifyContent: "space-between",
+								marginBottom: 6,
+							}}
+						>
+							<span className="section-title">{t("chaptersSection")}</span>
+							{(project.chapters ?? []).length > 0 ? (
+								<button type="button" className="btn btn-sm" onClick={() => void copyChapters()}>
+									{copiedChapters ? <Check size={12} /> : <Copy size={12} />}
+									{copiedChapters ? t("copiedChaptersBtn") : t("copyChaptersBtn")}
+								</button>
+							) : null}
+						</div>
+						<div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+							<input
+								className="input-field"
+								value={chapterInput}
+								placeholder={t("chapterPlaceholder")}
+								onChange={(e) => setChapterInput(e.target.value)}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") addChapterAtPlayhead();
+								}}
+							/>
+							<button type="button" className="btn btn-sm" onClick={addChapterAtPlayhead}>
+								<Bookmark size={13} />
+							</button>
+						</div>
+						{(project.chapters ?? []).length > 0 ? (
+							<div className="inspector-mini-list">
+								{project.chapters.map((ch) => (
+									<div key={ch.id} className="inspector-mini-row">
+										<button
+											type="button"
+											className="popover-row"
+											style={{ padding: "2px 4px", fontSize: 12 }}
+											onClick={() => seekTo(ch.tMs)}
+										>
+											<span>{ch.title}</span>
+											<span
+												style={{
+													fontFamily: "var(--font-mono)",
+													fontSize: 11,
+													color: "var(--muted)",
+												}}
+											>
+												{formatMs(ch.tMs)}
+											</span>
+										</button>
+										<button
+											type="button"
+											className="btn btn-sm"
+											onClick={() =>
+												commitChange({
+													...project,
+													chapters: project.chapters.filter((x) => x.id !== ch.id),
+												})
+											}
+										>
+											<Trash2 size={11} />
+										</button>
+									</div>
+								))}
+							</div>
+						) : null}
+					</div>
 				</aside>
 			</div>
 
@@ -928,6 +1244,18 @@ export function StudioEditorView({
 										{copiedPath ? <Check size={14} /> : <Copy size={14} />}
 										{copiedPath ? t("copiedPath") : t("copyPath")}
 									</button>
+									<button
+										type="button"
+										className="btn btn-primary btn-sm"
+										onClick={() => {
+											setExportOpen(false);
+											setPublishExistingPath(exportSavedPath);
+											setPublishOpen(true);
+										}}
+									>
+										<Share2 size={14} />
+										{t("quickPublishBtn")}
+									</button>
 								</div>
 							</div>
 						) : null}
@@ -953,6 +1281,15 @@ export function StudioEditorView({
 						</div>
 					</div>
 				</div>
+			) : null}
+
+			{publishOpen ? (
+				<QuickPublishModal
+					t={t}
+					project={project}
+					existingFilePath={publishExistingPath}
+					onClose={() => setPublishOpen(false)}
+				/>
 			) : null}
 		</>
 	);

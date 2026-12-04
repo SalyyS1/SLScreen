@@ -4,8 +4,10 @@ import { CaptureView } from "./components/CaptureView";
 import { StudioEditorView } from "./components/StudioEditorView";
 import { TeleprompterWindow } from "./components/TeleprompterWindow";
 import { detectDefaultLocale, type Locale, STRINGS, type StringKey } from "./i18n/strings";
+import { createSampleDemoProject } from "./lib/demoSample";
 import { BUILT_IN_STUDIO_PRESETS } from "./lib/presets";
 import {
+	autoPaceIdleGaps,
 	createStylePreset,
 	deleteStylePreset,
 	getAppInfo,
@@ -59,6 +61,7 @@ export function App() {
 	const [countdownSec, setCountdownSec] = useState(3);
 	const [elapsedMs, setElapsedMs] = useState(0);
 	const [errorText, setErrorText] = useState<string | null>(null);
+	const [sampleBusy, setSampleBusy] = useState(false);
 
 	const t = useCallback((key: StringKey) => STRINGS[locale][key], [locale]);
 
@@ -177,6 +180,27 @@ export function App() {
 		handleUpdateProject(next);
 	};
 
+	const handleAutoPace = async () => {
+		if (!activeProject) return;
+		const next = await autoPaceIdleGaps(activeProject);
+		handleUpdateProject(next);
+	};
+
+	const handleLoadSampleDemo = async () => {
+		setErrorText(null);
+		setSampleBusy(true);
+		try {
+			const sample = await createSampleDemoProject(locale);
+			setProjects((prev) => [sample, ...prev.filter((p) => !p.id.startsWith("sample-"))]);
+			setActiveProject(sample);
+			setTab("editor");
+		} catch (err) {
+			setErrorText(err instanceof Error ? err.message : String(err));
+		} finally {
+			setSampleBusy(false);
+		}
+	};
+
 	const handleCreatePreset = async (name: string, appearance: StyleAppearance) => {
 		const created = await createStylePreset(name, appearance);
 		setPresets((prev) => [...prev, created]);
@@ -194,7 +218,7 @@ export function App() {
 					<img className="brand-icon" src="/openscreen.png" alt="SLScreen" />
 					<span className="brand-title">SLScreen</span>
 					<span className="badge-pill">
-						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.0.0"}`}
+						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.1.0"}`}
 					</span>
 					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>
 				</div>
@@ -251,6 +275,7 @@ export function App() {
 					presets={presets}
 					onChangeProject={handleUpdateProject}
 					onAutoZoom={() => void handleAutoZoom()}
+					onAutoPace={() => void handleAutoPace()}
 					onCreatePreset={handleCreatePreset}
 					onDeletePreset={handleDeletePreset}
 					onBackToCapture={() => setTab("capture")}
@@ -285,6 +310,8 @@ export function App() {
 						if (activeProject?.id === id) setActiveProject(null);
 					}}
 					onImportVideo={() => void handleImportVideo()}
+					onLoadSampleDemo={() => void handleLoadSampleDemo()}
+					sampleBusy={sampleBusy}
 					onToggleTeleprompter={() => void toggleTeleprompterWindow()}
 				/>
 			)}

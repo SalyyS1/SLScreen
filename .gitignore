@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+promo/
 target/
 crates/*/target/
 src-tauri/target/

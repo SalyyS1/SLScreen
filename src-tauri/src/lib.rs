@@ -1,14 +1,20 @@
+mod publisher;
 mod recorder;
 mod sources;
 mod window_ops;
 
+use publisher::publish_file_blocking;
 use recorder::{RecorderManager, StartRecordingRequest};
-use slscreen_core::cursor_zoom::generate_auto_zoom_regions;
+use slscreen_core::cursor_zoom::{generate_auto_zoom_regions, generate_smart_pace_regions};
 use slscreen_core::presets::{
     built_in_presets, create_user_preset, delete_user_preset, load_user_presets, StudioPreset,
     StyleAppearance,
 };
 use slscreen_core::projects::{delete_project, load_projects, upsert_project, StudioProject};
+use slscreen_core::publish::{
+    delete_share_item, load_publish_config, load_share_history, save_publish_config, PublishConfig,
+    PublishedShareItem,
+};
 use slscreen_core::teleprompter::{
     load_teleprompter_state, save_teleprompter_state, TeleprompterState,
 };
@@ -37,6 +43,14 @@ fn projects_path(app: &AppHandle) -> PathBuf {
 
 fn teleprompter_path(app: &AppHandle) -> PathBuf {
     data_dir(app).join("teleprompter.json")
+}
+
+fn publish_config_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("publish_config.json")
+}
+
+fn shares_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("shares.json")
 }
 
 #[tauri::command]
@@ -125,6 +139,83 @@ fn regenerate_auto_zoom(project: StudioProject) -> StudioProject {
     updated.zoom_regions =
         generate_auto_zoom_regions(&updated.cursor_samples, updated.duration_ms);
     updated
+}
+
+#[tauri::command]
+fn auto_pace_idle_gaps(project: StudioProject) -> StudioProject {
+    let mut updated = project;
+    updated.speed_regions = generate_smart_pace_regions(
+        &updated.cursor_samples,
+        &updated.zoom_regions,
+        updated.duration_ms,
+    );
+    updated
+}
+
+#[tauri::command]
+fn get_publish_config(app: AppHandle) -> PublishConfig {
+    load_publish_config(&publish_config_path(&app))
+}
+
+#[tauri::command]
+fn save_publish_config_cmd(app: AppHandle, config: PublishConfig) -> Result<(), String> {
+    save_publish_config(&publish_config_path(&app), &config)
+}
+
+#[tauri::command]
+fn list_published_shares(app: AppHandle) -> Vec<PublishedShareItem> {
+    load_share_history(&shares_path(&app))
+}
+
+#[tauri::command]
+fn delete_published_share(app: AppHandle, id: String) -> Result<bool, String> {
+    delete_share_item(&shares_path(&app), &id)
+}
+
+#[tauri::command]
+fn create_temp_publish_path(ext: String) -> String {
+    let clean_ext = if ext.eq_ignore_ascii_case("gif") {
+        "gif"
+    } else {
+        "mp4"
+    };
+    let dir = std::env::temp_dir().join("slscreen-publish");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join(format!("slscreen-{}.{clean_ext}", uuid::Uuid::new_v4()))
+        .to_string_lossy()
+        .to_string()
+}
+
+#[tauri::command]
+async fn publish_media_file(
+    app: AppHandle,
+    file_path: String,
+    title: String,
+    provider: String,
+    litterbox_expiry: String,
+    cleanup_after: Option<bool>,
+) -> Result<PublishedShareItem, String> {
+    let cfg = load_publish_config(&publish_config_path(&app));
+    let hist = shares_path(&app);
+    let path_buf = PathBuf::from(&file_path);
+    let should_cleanup = cleanup_after.unwrap_or(false);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let res = publish_file_blocking(
+            &path_buf,
+            &title,
+            &provider,
+            &litterbox_expiry,
+            &cfg,
+            &hist,
+        );
+        if should_cleanup {
+            let _ = std::fs::remove_file(&path_buf);
+        }
+        res
+    })
+    .await
+    .map_err(|e| format!("publish task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -293,6 +384,13 @@ pub fn run() {
             remove_project,
             import_video_project,
             regenerate_auto_zoom,
+            auto_pace_idle_gaps,
+            get_publish_config,
+            save_publish_config_cmd,
+            list_published_shares,
+            delete_published_share,
+            create_temp_publish_path,
+            publish_media_file,
             list_style_presets,
             create_style_preset,
             delete_style_preset,

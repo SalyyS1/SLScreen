@@ -20,6 +20,7 @@ export interface ExportOptions {
 	fps: number;
 	bitrateMbps: number;
 	outputPath: string;
+	skipBrowserDownload?: boolean;
 }
 
 export interface ExportProgress {
@@ -37,19 +38,25 @@ function uint8ToBase64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
-async function writeBytesToTarget(bytes: Uint8Array, outputPath: string): Promise<string> {
+async function writeBytesToTarget(
+	bytes: Uint8Array,
+	outputPath: string,
+	skipBrowserDownload = false,
+): Promise<string> {
 	if (!isTauriRuntime()) {
-		const copy = new Uint8Array(bytes.byteLength);
-		copy.set(bytes);
-		const blob = new Blob([copy], {
-			type: outputPath.endsWith(".gif") ? "image/gif" : "video/mp4",
-		});
-		const url = URL.createObjectURL(blob);
-		const a = document.createElement("a");
-		a.href = url;
-		a.download = outputPath.split(/[/\\]/).pop() ?? "SLScreen-export";
-		a.click();
-		setTimeout(() => URL.revokeObjectURL(url), 5000);
+		if (!skipBrowserDownload) {
+			const copy = new Uint8Array(bytes.byteLength);
+			copy.set(bytes);
+			const blob = new Blob([copy], {
+				type: outputPath.endsWith(".gif") ? "image/gif" : "video/mp4",
+			});
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement("a");
+			a.href = url;
+			a.download = outputPath.split(/[/\\]/).pop() ?? "SLScreen-export";
+			a.click();
+			setTimeout(() => URL.revokeObjectURL(url), 5000);
+		}
 		return outputPath;
 	}
 
@@ -162,7 +169,7 @@ export async function exportStudioProject(
 			});
 		}
 		const bytes = gif.finish();
-		return writeBytesToTarget(bytes, options.outputPath);
+		return writeBytesToTarget(bytes, options.outputPath, options.skipBrowserDownload);
 	}
 
 	if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") {
@@ -238,5 +245,9 @@ export async function exportStudioProject(
 	await encoder.flush();
 	encoder.close();
 	muxer.finalize();
-	return writeBytesToTarget(new Uint8Array(target.buffer), options.outputPath);
+	return writeBytesToTarget(
+		new Uint8Array(target.buffer),
+		options.outputPath,
+		options.skipBrowserDownload,
+	);
 }
