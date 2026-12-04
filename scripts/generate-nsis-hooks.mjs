@@ -30,7 +30,9 @@ const content = [
 ].join("\n");
 
 if (process.argv.includes("--check")) {
-	const actual = fs.existsSync(nshPath) ? fs.readFileSync(nshPath, "utf8") : "";
+	const actual = fs.existsSync(nshPath)
+		? fs.readFileSync(nshPath, "utf8").replace(/\r\n/g, "\n")
+		: "";
 	if (actual !== content) {
 		throw new Error(
 			"src-tauri/windows/hooks.nsh is out of date; run node scripts/generate-nsis-hooks.mjs",
