@@ -25,9 +25,12 @@ use sources::{list_capture_inventory, CaptureInventory};
 use std::path::PathBuf;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use window_ops::{
-    reveal_in_folder, set_window_capture_excluded, toggle_teleprompter, ExportFileRegistry,
+    close_annotation_overlay, open_compact_hud, restore_main_window, reveal_in_folder,
+    set_annotation_passthrough, set_window_capture_excluded, toggle_annotation_overlay,
+    toggle_annotation_passthrough, toggle_teleprompter, ExportFileRegistry,
 };
 
 fn data_dir(app: &AppHandle) -> PathBuf {
@@ -82,7 +85,9 @@ fn start_recording(
     recorder: State<'_, RecorderManager>,
     request: StartRecordingRequest,
 ) -> Result<(), String> {
-    recorder.start(&app, &data_dir(&app), request)
+    recorder.start(&app, &data_dir(&app), request)?;
+    let _ = open_compact_hud(&app, true);
+    Ok(())
 }
 
 #[tauri::command]
@@ -108,6 +113,8 @@ async fn stop_recording(app: AppHandle) -> Result<StudioProject, String> {
 
     let media = app.state::<MediaServer>();
     allow_project_files(&app, &media, &project);
+    let _ = restore_main_window(&app, true);
+    let _ = app.emit("project-ready", &project);
     Ok(project)
 }
 
@@ -309,6 +316,46 @@ fn toggle_teleprompter_window(app: AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
+fn open_hud_mode(app: AppHandle, hide_main: Option<bool>) -> Result<(), String> {
+    open_compact_hud(&app, hide_main.unwrap_or(true))
+}
+
+#[tauri::command]
+fn exit_hud_mode(app: AppHandle, close_hud: Option<bool>) -> Result<(), String> {
+    restore_main_window(&app, close_hud.unwrap_or(true))
+}
+
+#[tauri::command]
+fn toggle_annotation_mode(
+    app: AppHandle,
+    recorder: State<'_, RecorderManager>,
+) -> Result<bool, String> {
+    toggle_annotation_overlay(&app, recorder.current_bounds())
+}
+
+#[tauri::command]
+fn set_annotation_click_through(app: AppHandle, passthrough: bool) -> Result<bool, String> {
+    set_annotation_passthrough(&app, passthrough)
+}
+
+#[tauri::command]
+fn close_annotation_mode(app: AppHandle) -> Result<(), String> {
+    close_annotation_overlay(&app)
+}
+
+#[tauri::command]
+fn create_sample_video_path(app: AppHandle, media: State<'_, MediaServer>) -> String {
+    let dir = std::env::temp_dir().join("slscreen-samples");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("SLScreen-Sample-Demo-v25.mp4");
+    media.allow_root(&dir);
+    media.allow_file(&path);
+    let _ = app.asset_protocol_scope().allow_directory(&dir, true);
+    let _ = app.asset_protocol_scope().allow_file(&path);
+    path.to_string_lossy().to_string()
+}
+
+#[tauri::command]
 fn set_capture_excluded(window: tauri::WebviewWindow, excluded: bool) -> Result<bool, String> {
     set_window_capture_excluded(&window, excluded)
 }
@@ -398,7 +445,21 @@ pub fn run() {
                 .asset_protocol_scope()
                 .allow_directory(std::env::temp_dir(), true);
 
-            let show_item = MenuItem::with_id(app, "show", "Open SLScreen", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Open SLScreen Studio", true, None::<&str>)?;
+            let hud_item = MenuItem::with_id(
+                app,
+                "hud",
+                "Compact Recording Bar (Ctrl+Shift+M)",
+                true,
+                None::<&str>,
+            )?;
+            let draw_item = MenuItem::with_id(
+                app,
+                "annotate",
+                "Screen Draw & Notes (Ctrl+Shift+D)",
+                true,
+                None::<&str>,
+            )?;
             let tele_item = MenuItem::with_id(
                 app,
                 "teleprompter",
@@ -407,7 +468,33 @@ pub fn run() {
                 None::<&str>,
             )?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit SLScreen", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &tele_item, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[&show_item, &hud_item, &draw_item, &tele_item, &quit_item],
+            )?;
+
+            if let Ok(sc_draw) = "CommandOrControl+Shift+D".parse::<Shortcut>() {
+                let _ = app.global_shortcut().on_shortcut(sc_draw, |handle, _sc, ev| {
+                    if ev.state() == ShortcutState::Pressed {
+                        let bounds = handle.state::<RecorderManager>().current_bounds();
+                        let _ = toggle_annotation_overlay(handle, bounds);
+                    }
+                });
+            }
+            if let Ok(sc_pass) = "CommandOrControl+Shift+X".parse::<Shortcut>() {
+                let _ = app.global_shortcut().on_shortcut(sc_pass, |handle, _sc, ev| {
+                    if ev.state() == ShortcutState::Pressed {
+                        let _ = toggle_annotation_passthrough(handle);
+                    }
+                });
+            }
+            if let Ok(sc_hud) = "CommandOrControl+Shift+M".parse::<Shortcut>() {
+                let _ = app.global_shortcut().on_shortcut(sc_hud, |handle, _sc, ev| {
+                    if ev.state() == ShortcutState::Pressed {
+                        let _ = open_compact_hud(handle, true);
+                    }
+                });
+            }
 
             if let Some(icon) = app.default_window_icon().cloned() {
                 let _ = TrayIconBuilder::new()
@@ -416,11 +503,14 @@ pub fn run() {
                     .tooltip("SLScreen Studio")
                     .on_menu_event(|app, event| match event.id.as_ref() {
                         "show" => {
-                            if let Some(win) = app.get_webview_window("main") {
-                                let _ = win.unminimize();
-                                let _ = win.show();
-                                let _ = win.set_focus();
-                            }
+                            let _ = restore_main_window(app, false);
+                        }
+                        "hud" => {
+                            let _ = open_compact_hud(app, true);
+                        }
+                        "annotate" => {
+                            let bounds = app.state::<RecorderManager>().current_bounds();
+                            let _ = toggle_annotation_overlay(app, bounds);
                         }
                         "teleprompter" => {
                             let _ = toggle_teleprompter(app);
@@ -476,6 +566,12 @@ pub fn run() {
             load_teleprompter,
             save_teleprompter,
             toggle_teleprompter_window,
+            open_hud_mode,
+            exit_hud_mode,
+            toggle_annotation_mode,
+            set_annotation_click_through,
+            close_annotation_mode,
+            create_sample_video_path,
             set_capture_excluded,
             open_in_folder,
             export_begin,

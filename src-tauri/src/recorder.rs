@@ -69,6 +69,7 @@ struct ActiveSession {
     output_path: PathBuf,
     webcam_path: Option<PathBuf>,
     title: String,
+    bounds: CaptureBounds,
     width: u32,
     height: u32,
 }
@@ -235,6 +236,13 @@ fn poll_shortcut_combo() -> Option<String> {
 impl RecorderManager {
     pub fn is_recording(&self) -> bool {
         self.active.lock().map(|g| g.is_some()).unwrap_or(false)
+    }
+
+    pub fn current_bounds(&self) -> Option<CaptureBounds> {
+        self.active
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|s| s.bounds.clone()))
     }
 
     pub fn start(
@@ -455,6 +463,7 @@ impl RecorderManager {
         let stop_clone = Arc::clone(&stop_flag);
         let samples_clone = Arc::clone(&cursor_samples);
         let keystrokes_clone = Arc::clone(&keystrokes);
+        let app_for_tick = app.clone();
         let track_cursor = req.capture_cursor;
         let track_keys = req.capture_keystrokes;
         let cursor_thread = thread::spawn(move || {
@@ -467,12 +476,14 @@ impl RecorderManager {
             }
             let mut active_dur = Duration::ZERO;
             let mut last_tick = Instant::now();
+            let mut last_emit = Instant::now();
             let mut last_combo: Option<(String, u64)> = None;
             while !stop_clone.load(Ordering::Relaxed) {
                 let now = Instant::now();
                 let dt = now.duration_since(last_tick);
                 last_tick = now;
-                if !paused_clone.load(Ordering::Relaxed) {
+                let is_paused = paused_clone.load(Ordering::Relaxed);
+                if !is_paused {
                     active_dur += dt;
                     let active_ms = active_dur.as_millis() as u64;
                     if track_cursor {
@@ -501,6 +512,23 @@ impl RecorderManager {
                         }
                     }
                 }
+                if last_emit.elapsed() >= Duration::from_millis(480) {
+                    last_emit = Instant::now();
+                    let _ = app_for_tick.emit(
+                        "recording-status",
+                        RecordingStatusEvent {
+                            state: if is_paused {
+                                "paused".to_string()
+                            } else {
+                                "recording".to_string()
+                            },
+                            elapsed_ms: active_dur.as_millis() as u64,
+                            message: None,
+                            step: None,
+                            percent: None,
+                        },
+                    );
+                }
                 thread::sleep(Duration::from_millis(12));
             }
         });
@@ -525,6 +553,7 @@ impl RecorderManager {
             output_path,
             webcam_path,
             title,
+            bounds: req.bounds,
             width: req.bounds.width.max(2) as u32,
             height: req.bounds.height.max(2) as u32,
         });

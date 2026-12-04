@@ -5,8 +5,10 @@ import {
 	Film,
 	FolderOpen,
 	Loader2,
+	Minimize2,
 	Monitor,
 	Pause,
+	PenTool,
 	Play,
 	RefreshCw,
 	ScrollText,
@@ -47,6 +49,8 @@ interface CaptureViewProps {
 	onLoadSampleDemo: () => void;
 	sampleBusy: boolean;
 	onToggleTeleprompter: () => void;
+	onOpenCompactHud: () => void;
+	onToggleAnnotation: () => void;
 }
 
 function formatClock(ms: number): string {
@@ -78,6 +82,8 @@ export function CaptureView({
 	onLoadSampleDemo,
 	sampleBusy,
 	onToggleTeleprompter,
+	onOpenCompactHud,
+	onToggleAnnotation,
 }: CaptureViewProps) {
 	const [selected, setSelected] = useState<CaptureSource | null>(
 		inventory.displays[0] ?? inventory.windows[0] ?? null,
@@ -98,9 +104,7 @@ export function CaptureView({
 		}
 	}, [inventory.displays, selected]);
 
-	const handleStart = () => {
-		const target = selected ?? inventory.displays[0];
-		if (!target) return;
+	const startForTarget = (target: CaptureSource) => {
 		onStartRecording(
 			{
 				sourceType: target.sourceType,
@@ -127,6 +131,12 @@ export function CaptureView({
 			},
 			countdown3s,
 		);
+	};
+
+	const handleStart = () => {
+		const target = selected ?? inventory.displays[0];
+		if (!target) return;
+		startForTarget(target);
 	};
 
 	const busy = recordingState !== "idle";
@@ -344,6 +354,9 @@ export function CaptureView({
 										key={src.id}
 										className={`source-tile${selected?.id === src.id ? " selected" : ""}`}
 										onClick={() => setSelected(src)}
+										onDoubleClick={() => {
+											if (!busy) startForTarget(src);
+										}}
 										disabled={busy}
 									>
 										{src.thumbnailDataUrl ? (
@@ -353,9 +366,24 @@ export function CaptureView({
 												<Monitor size={24} />
 											</div>
 										)}
-										<span className="source-name">{src.name}</span>
+										<div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+											<span className="source-name">{src.name}</span>
+											<span
+												style={{
+													fontSize: 10,
+													fontFamily: "var(--font-mono)",
+													color: "var(--muted)",
+													flexShrink: 0,
+												}}
+											>
+												{src.width}x{src.height}
+											</span>
+										</div>
 									</button>
 								))}
+							</div>
+							<div style={{ marginTop: 10, fontSize: 11, color: "var(--muted)" }}>
+								{t("doubleClickToRecord")} - {t("hotkeyHint")}
 							</div>
 						</section>
 
@@ -468,9 +496,38 @@ export function CaptureView({
 
 					<aside
 						className="card"
-						style={{ display: "flex", flexDirection: "column", gap: 12, height: "fit-content" }}
+						style={{ display: "flex", flexDirection: "column", gap: 10, height: "fit-content" }}
 					>
-						<div className="section-title">{t("captureOptions")}</div>
+						<button
+							type="button"
+							className="btn btn-danger"
+							style={{ width: "100%", padding: "12px 14px", fontSize: 14 }}
+							disabled={busy || !selected}
+							onClick={handleStart}
+						>
+							<Circle size={14} fill="currentColor" />
+							{t("startRecording")}
+						</button>
+
+						<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+							<button
+								type="button"
+								className="btn btn-primary btn-sm"
+								onClick={onOpenCompactHud}
+								disabled={busy}
+							>
+								<Minimize2 size={13} />
+								{t("compactHudBtn")}
+							</button>
+							<button type="button" className="btn btn-sm" onClick={onToggleAnnotation}>
+								<PenTool size={13} />
+								{t("annotateBtn")}
+							</button>
+						</div>
+
+						<div className="section-title" style={{ marginTop: 4 }}>
+							{t("captureOptions")}
+						</div>
 
 						<div className="toggle-row">
 							<span>{t("fpsLabel")}</span>
@@ -493,6 +550,7 @@ export function CaptureView({
 							<span>{t("systemAudio")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={systemAudio}
 								disabled={busy}
 								onChange={(e) => setSystemAudio(e.target.checked)}
@@ -503,6 +561,7 @@ export function CaptureView({
 							<span>{t("microphone")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={micEnabled}
 								disabled={busy}
 								onChange={(e) => setMicEnabled(e.target.checked)}
@@ -529,6 +588,7 @@ export function CaptureView({
 							<span>{t("webcam")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={webcamEnabled}
 								disabled={busy}
 								onChange={(e) => setWebcamEnabled(e.target.checked)}
@@ -539,6 +599,7 @@ export function CaptureView({
 							<span>{t("cursorTelemetry")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={cursorTelemetry}
 								disabled={busy}
 								onChange={(e) => setCursorTelemetry(e.target.checked)}
@@ -549,6 +610,7 @@ export function CaptureView({
 							<span>{t("captureKeystrokes")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={captureKeystrokes}
 								disabled={busy}
 								onChange={(e) => setCaptureKeystrokes(e.target.checked)}
@@ -559,6 +621,7 @@ export function CaptureView({
 							<span>{t("hideDesktopIcons")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={hideDesktopIcons}
 								disabled={busy}
 								onChange={(e) => setHideDesktopIcons(e.target.checked)}
@@ -569,22 +632,12 @@ export function CaptureView({
 							<span>{t("countdown3s")}</span>
 							<input
 								type="checkbox"
+								className="switch-pill"
 								checked={countdown3s}
 								disabled={busy}
 								onChange={(e) => setCountdown3s(e.target.checked)}
 							/>
 						</label>
-
-						<button
-							type="button"
-							className="btn btn-danger"
-							style={{ width: "100%", padding: "11px 14px", fontSize: 14 }}
-							disabled={busy || !selected}
-							onClick={handleStart}
-						>
-							<Circle size={14} fill="currentColor" />
-							{t("startRecording")}
-						</button>
 
 						<button
 							type="button"

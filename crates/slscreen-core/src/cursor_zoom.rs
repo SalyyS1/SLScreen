@@ -21,6 +21,8 @@ pub struct ZoomRegion {
     pub zoom: f64,
     pub focus_x: f64,
     pub focus_y: f64,
+    #[serde(default)]
+    pub follow_cursor: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,6 +65,8 @@ pub struct OverlayRegion {
     pub h: f64,
     #[serde(default)]
     pub label: String,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -131,6 +135,7 @@ pub fn generate_auto_zoom_regions(samples: &[CursorSample], duration_ms: u64) ->
                     zoom: DEFAULT_ZOOM,
                     focus_x: fx,
                     focus_y: fy,
+                    follow_cursor: Some(true),
                 });
                 continue;
             }
@@ -143,6 +148,7 @@ pub fn generate_auto_zoom_regions(samples: &[CursorSample], duration_ms: u64) ->
             zoom: DEFAULT_ZOOM,
             focus_x: fx,
             focus_y: fy,
+            follow_cursor: Some(true),
         });
     }
 
@@ -345,6 +351,7 @@ mod tests {
             zoom: 1.85,
             focus_x: 0.6,
             focus_y: 0.5,
+            follow_cursor: Some(true),
         }];
         let pace = generate_smart_pace_regions(&samples, &zooms, 9000);
         assert_eq!(pace.len(), 1);
@@ -371,5 +378,25 @@ mod tests {
             format_chapters_block(&chapters),
             "00:00 Intro\n01:05 Quick Publish"
         );
+    }
+
+    #[test]
+    fn round_trips_colored_overlays_and_follow_cursor_zoom() {
+        let ov = OverlayRegion {
+            id: "ov-arrow".to_string(),
+            kind: "arrow".to_string(),
+            start_ms: 1000,
+            end_ms: 4000,
+            x: 0.2,
+            y: 0.3,
+            w: 0.15,
+            h: 0.08,
+            label: "Click here".to_string(),
+            color: Some("#ff3b5c".to_string()),
+        };
+        let raw = serde_json::to_string(&ov).expect("serialize overlay");
+        let parsed: OverlayRegion = serde_json::from_str(&raw).expect("deserialize overlay");
+        assert_eq!(parsed.kind, "arrow");
+        assert_eq!(parsed.color.as_deref(), Some("#ff3b5c"));
     }
 }

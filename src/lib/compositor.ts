@@ -460,13 +460,14 @@ function drawCalloutBox(
 	rw: number,
 	rh: number,
 	label: string,
+	color: string,
 	scaleFactor: number,
 ): void {
 	ctx.save();
 	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(10 * scaleFactor));
-	ctx.fillStyle = "rgba(34, 211, 238, 0.09)";
+	ctx.fillStyle = `${color}1f`;
 	ctx.fill();
-	ctx.strokeStyle = "#22d3ee";
+	ctx.strokeStyle = color;
 	ctx.lineWidth = Math.max(2, 2.4 * scaleFactor);
 	ctx.stroke();
 
@@ -480,13 +481,147 @@ function drawCalloutBox(
 		const tagX = rx;
 		const tagY = Math.max(4, ry - tagH - Math.round(6 * scaleFactor));
 		roundedRectPath(ctx, tagX, tagY, tagW, tagH, Math.round(7 * scaleFactor));
-		ctx.fillStyle = "#0891b2";
+		ctx.fillStyle = color;
 		ctx.fill();
-		ctx.fillStyle = "#ffffff";
+		ctx.fillStyle = color === "#facc15" || color === "#ffffff" ? "#07131c" : "#ffffff";
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
 		ctx.fillText(label.trim(), tagX + padX, tagY + tagH / 2 + 0.5);
 	}
+	ctx.restore();
+}
+
+function drawHighlightStrip(
+	ctx: CanvasRenderingContext2D,
+	rx: number,
+	ry: number,
+	rw: number,
+	rh: number,
+	color: string,
+	scaleFactor: number,
+): void {
+	ctx.save();
+	ctx.globalAlpha = 0.36;
+	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(6 * scaleFactor));
+	ctx.fillStyle = color;
+	ctx.fill();
+	ctx.globalAlpha = 0.72;
+	ctx.strokeStyle = color;
+	ctx.lineWidth = Math.max(1.2, 1.5 * scaleFactor);
+	ctx.stroke();
+	ctx.restore();
+}
+
+function drawArrowOverlay(
+	ctx: CanvasRenderingContext2D,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	label: string,
+	color: string,
+	scaleFactor: number,
+): void {
+	const angle = Math.atan2(y2 - y1, x2 - x1);
+	const lineW = Math.max(2.6, 3.6 * scaleFactor);
+	const headLen = Math.max(12, 15 * scaleFactor);
+	ctx.save();
+	ctx.strokeStyle = color;
+	ctx.fillStyle = color;
+	ctx.lineWidth = lineW;
+	ctx.lineCap = "round";
+	ctx.shadowColor = "rgba(2, 8, 16, 0.55)";
+	ctx.shadowBlur = Math.round(8 * scaleFactor);
+	ctx.beginPath();
+	ctx.moveTo(x1, y1);
+	ctx.lineTo(x2 - Math.cos(angle) * headLen * 0.65, y2 - Math.sin(angle) * headLen * 0.65);
+	ctx.stroke();
+
+	ctx.beginPath();
+	ctx.moveTo(x2, y2);
+	ctx.lineTo(
+		x2 - headLen * Math.cos(angle - Math.PI / 6),
+		y2 - headLen * Math.sin(angle - Math.PI / 6),
+	);
+	ctx.lineTo(
+		x2 - headLen * Math.cos(angle + Math.PI / 6),
+		y2 - headLen * Math.sin(angle + Math.PI / 6),
+	);
+	ctx.closePath();
+	ctx.fill();
+
+	if (label.trim()) {
+		ctx.shadowColor = "transparent";
+		const fontSize = Math.max(11, Math.round(12.5 * scaleFactor));
+		ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
+		const textW = ctx.measureText(label.trim()).width;
+		const padX = Math.round(10 * scaleFactor);
+		const tagH = Math.round(24 * scaleFactor);
+		const tagW = textW + padX * 2;
+		const tagX = Math.max(6, x1 - tagW * 0.2);
+		const tagY = Math.max(6, y1 - tagH - Math.round(6 * scaleFactor));
+		roundedRectPath(ctx, tagX, tagY, tagW, tagH, Math.round(7 * scaleFactor));
+		ctx.fillStyle = "rgba(7, 19, 28, 0.92)";
+		ctx.fill();
+		ctx.strokeStyle = color;
+		ctx.lineWidth = Math.max(1.2, 1.5 * scaleFactor);
+		ctx.stroke();
+		ctx.fillStyle = "#eef8ff";
+		ctx.textAlign = "left";
+		ctx.textBaseline = "middle";
+		ctx.fillText(label.trim(), tagX + padX, tagY + tagH / 2 + 0.5);
+	}
+	ctx.restore();
+}
+
+function drawNoteCardOverlay(
+	ctx: CanvasRenderingContext2D,
+	rx: number,
+	ry: number,
+	rw: number,
+	rh: number,
+	label: string,
+	color: string,
+	scaleFactor: number,
+): void {
+	const text = label.trim() || "Note";
+	ctx.save();
+	const fontSize = Math.max(12, Math.round(13.5 * scaleFactor));
+	ctx.font = `600 ${fontSize}px 'Segoe UI', system-ui, sans-serif`;
+	const textW = ctx.measureText(text).width;
+	const boxW = Math.max(rw, textW + Math.round(28 * scaleFactor));
+	const boxH = Math.max(rh, Math.round(38 * scaleFactor));
+
+	ctx.shadowColor = "rgba(2, 8, 16, 0.55)";
+	ctx.shadowBlur = Math.round(14 * scaleFactor);
+	roundedRectPath(ctx, rx, ry, boxW, boxH, Math.round(10 * scaleFactor));
+	ctx.fillStyle = "rgba(9, 24, 36, 0.94)";
+	ctx.fill();
+	ctx.shadowColor = "transparent";
+	ctx.strokeStyle = color;
+	ctx.lineWidth = Math.max(1.6, 2.0 * scaleFactor);
+	ctx.stroke();
+
+	roundedRectPath(
+		ctx,
+		rx,
+		ry,
+		Math.max(4, Math.round(5 * scaleFactor)),
+		boxH,
+		Math.round(4 * scaleFactor),
+	);
+	ctx.fillStyle = color;
+	ctx.fill();
+
+	ctx.fillStyle = "#f0f9ff";
+	ctx.textAlign = "left";
+	ctx.textBaseline = "middle";
+	ctx.fillText(
+		text,
+		rx + Math.round(15 * scaleFactor),
+		ry + boxH / 2 + 0.5,
+		boxW - Math.round(24 * scaleFactor),
+	);
 	ctx.restore();
 }
 
@@ -624,6 +759,79 @@ export function computePortraitFollowViewport(
 	return { drawW, drawH, baseScale, isPortraitFollow: true };
 }
 
+export interface ViewportTransform {
+	vidX: number;
+	vidY: number;
+	drawW: number;
+	drawH: number;
+	clampedX: number;
+	clampedY: number;
+	zoomedW: number;
+	zoomedH: number;
+	scaleFactor: number;
+}
+
+export function computeViewportTransform(
+	project: StudioProject,
+	sourceWidth: number,
+	sourceHeight: number,
+	canvasWidth: number,
+	canvasHeight: number,
+	timeMs: number,
+): ViewportTransform {
+	const appearance = project.appearance;
+	const shortSide = Math.min(canvasWidth, canvasHeight);
+	const scaleFactor = shortSide / 720;
+	const pad = Math.round(appearance.padding * scaleFactor);
+	const chromeHeight = appearance.frame === "none" ? 0 : Math.round(30 * scaleFactor);
+	const availW = Math.max(20, canvasWidth - pad * 2);
+	const availH = Math.max(20, canvasHeight - pad * 2 - chromeHeight);
+	const srcW = Math.max(1, sourceWidth);
+	const srcH = Math.max(1, sourceHeight);
+	const vp = computePortraitFollowViewport(appearance.aspectRatio, srcW, srcH, availW, availH);
+	const boxW = vp.drawW;
+	const boxH = vp.drawH + chromeHeight;
+	const boxX = Math.round((canvasWidth - boxW) / 2);
+	const boxY = Math.round((canvasHeight - boxH) / 2);
+	const vidX = boxX;
+	const vidY = boxY + chromeHeight;
+	const cam = sampleProjectCamera(
+		project,
+		srcW,
+		srcH,
+		vp.drawW,
+		vp.drawH,
+		vp.isPortraitFollow,
+		timeMs,
+	);
+	const zoomedW = vp.drawW / cam.viewW;
+	const zoomedH = vp.drawH / cam.viewH;
+	const clampedX = vidX - cam.viewLeft * zoomedW;
+	const clampedY = vidY - cam.viewTop * zoomedH;
+	return {
+		vidX,
+		vidY,
+		drawW: vp.drawW,
+		drawH: vp.drawH,
+		clampedX,
+		clampedY,
+		zoomedW,
+		zoomedH,
+		scaleFactor,
+	};
+}
+
+export function canvasPointToSourceNorm(
+	xf: ViewportTransform,
+	canvasX: number,
+	canvasY: number,
+): { normX: number; normY: number } {
+	return {
+		normX: Math.max(0, Math.min(1, (canvasX - xf.clampedX) / Math.max(1, xf.zoomedW))),
+		normY: Math.max(0, Math.min(1, (canvasY - xf.clampedY) / Math.max(1, xf.zoomedH))),
+	};
+}
+
 export function renderStudioFrame(
 	ctx: CanvasRenderingContext2D,
 	source: CanvasImageSource | null,
@@ -725,17 +933,30 @@ export function renderStudioFrame(
 		ctx.fillRect(vidX, vidY, drawW, drawH);
 	}
 
-	// Zoom-locked privacy blur and callout annotations
+	// Zoom-locked privacy blur, callout, arrow, highlight, and sticky note annotations
 	const activeOverlays = evaluateOverlaysAt(project.overlays, timeMs);
 	for (const ov of activeOverlays) {
+		const accent = ov.color || (ov.kind === "highlight" ? "#facc15" : "#22d3ee");
+		if (ov.kind === "arrow") {
+			const x1 = clampedX + ov.x * zoomedW;
+			const y1 = clampedY + ov.y * zoomedH;
+			const x2 = clampedX + (ov.x + ov.w) * zoomedW;
+			const y2 = clampedY + (ov.y + ov.h) * zoomedH;
+			drawArrowOverlay(ctx, x1, y1, x2, y2, ov.label, accent, scaleFactor);
+			continue;
+		}
 		const rx = clampedX + ov.x * zoomedW;
 		const ry = clampedY + ov.y * zoomedH;
-		const rw = Math.max(12, ov.w * zoomedW);
-		const rh = Math.max(12, ov.h * zoomedH);
+		const rw = Math.max(12, Math.abs(ov.w) * zoomedW);
+		const rh = Math.max(12, Math.abs(ov.h) * zoomedH);
 		if (ov.kind === "blur") {
 			drawPrivacyBlurBox(ctx, rx, ry, rw, rh, ov.label, scaleFactor);
+		} else if (ov.kind === "highlight") {
+			drawHighlightStrip(ctx, rx, ry, rw, rh, accent, scaleFactor);
+		} else if (ov.kind === "note") {
+			drawNoteCardOverlay(ctx, rx, ry, rw, rh, ov.label, accent, scaleFactor);
 		} else {
-			drawCalloutBox(ctx, rx, ry, rw, rh, ov.label, scaleFactor);
+			drawCalloutBox(ctx, rx, ry, rw, rh, ov.label, accent, scaleFactor);
 		}
 	}
 

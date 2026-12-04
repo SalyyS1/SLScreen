@@ -1,12 +1,15 @@
 import {
 	ArrowLeft,
+	ArrowUpRight,
 	Bookmark,
 	Check,
 	Copy,
 	Download,
 	EyeOff,
 	FolderOpen,
+	Highlighter,
 	Keyboard,
+	MousePointer2,
 	Pause,
 	Play,
 	Plus,
@@ -14,6 +17,7 @@ import {
 	Share2,
 	Sparkles,
 	SquareDashed,
+	StickyNote,
 	SwatchBook,
 	Trash2,
 	Undo2,
@@ -22,6 +26,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StringKey } from "../i18n/strings";
 import {
+	canvasPointToSourceNorm,
+	computeViewportTransform,
 	evaluateSpeedAt,
 	formatChaptersBlock,
 	renderStudioFrame,
@@ -42,11 +48,16 @@ import type {
 	CameraSpringId,
 	FrameStyleId,
 	KeystrokePositionId,
+	OverlayKind,
+	OverlayRegion,
 	StudioPreset,
 	StudioProject,
 	StyleAppearance,
 } from "../types";
 import { QuickPublishModal } from "./QuickPublishModal";
+
+const EDITOR_DRAW_COLORS = ["#ff3b5c", "#facc15", "#22d3ee", "#4ade80", "#c084fc"];
+type EditorToolMode = "select" | OverlayKind;
 
 interface StudioEditorViewProps {
 	t: (k: StringKey) => string;
@@ -109,6 +120,18 @@ export function StudioEditorView({
 	const [exportError, setExportError] = useState<string | null>(null);
 	const [copiedForPath, setCopiedForPath] = useState<string | null>(null);
 
+	const [editorTool, setEditorTool] = useState<EditorToolMode>("select");
+	const [editorColor, setEditorColor] = useState<string>(EDITOR_DRAW_COLORS[2]);
+	const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
+	const dragStateRef = useRef<{
+		mode: "create" | "move";
+		overlayId: string;
+		startNormX: number;
+		startNormY: number;
+		origX: number;
+		origY: number;
+	} | null>(null);
+
 	const commitChange = useCallback(
 		(next: StudioProject) => {
 			setHistory((prev) => [...prev.slice(-29), project]);
@@ -146,6 +169,8 @@ export function StudioEditorView({
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
+			const tag = (e.target as HTMLElement | null)?.tagName;
+			const inInput = tag === "INPUT" || tag === "TEXTAREA";
 			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
 				e.preventDefault();
 				undo();
@@ -155,6 +180,17 @@ export function StudioEditorView({
 			) {
 				e.preventDefault();
 				redo();
+			} else if (!inInput && e.code === "Space") {
+				e.preventDefault();
+				const v = videoRef.current;
+				if (!v) return;
+				if (v.paused) {
+					void v.play();
+					setPlaying(true);
+				} else {
+					v.pause();
+					setPlaying(false);
+				}
 			}
 		};
 		window.addEventListener("keydown", onKey);
@@ -306,26 +342,180 @@ export function StudioEditorView({
 		});
 	};
 
-	const addOverlayAtPlayhead = (kind: "blur" | "callout") => {
+	const addOverlayAtPlayhead = (kind: OverlayKind) => {
 		const startMs = Math.max(0, Math.round(currentMs));
 		const endMs = Math.min(project.durationMs, startMs + 3200);
+		const defaultLabel =
+			kind === "blur"
+				? t("blurBadge")
+				: kind === "arrow"
+					? t("arrowBadge")
+					: kind === "highlight"
+						? ""
+						: kind === "note"
+							? t("noteBadge")
+							: t("calloutBadge");
+		const created: OverlayRegion = {
+			id: `${kind}-${Date.now()}`,
+			kind,
+			startMs,
+			endMs: Math.max(startMs + 600, endMs),
+			x: kind === "blur" ? 0.24 : 0.45,
+			y: kind === "blur" ? 0.48 : 0.24,
+			w: kind === "blur" ? 0.36 : kind === "arrow" ? 0.14 : 0.26,
+			h: kind === "blur" ? 0.08 : kind === "arrow" ? -0.08 : 0.12,
+			label: defaultLabel,
+			color: editorColor,
+		};
 		commitChange({
 			...project,
-			overlays: [
-				...(project.overlays ?? []),
-				{
-					id: `${kind}-${Date.now()}`,
-					kind,
-					startMs,
-					endMs: Math.max(startMs + 600, endMs),
-					x: kind === "blur" ? 0.24 : 0.62,
-					y: kind === "blur" ? 0.48 : 0.14,
-					w: kind === "blur" ? 0.4 : 0.3,
-					h: kind === "blur" ? 0.11 : 0.16,
-					label: kind === "blur" ? t("blurBadge") : t("calloutBadge"),
-				},
-			],
+			overlays: [...(project.overlays ?? []), created],
 		});
+		setSelectedOverlayId(created.id);
+	};
+
+	const getCanvasNormCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		const canvas = canvasRef.current;
+		const video = videoRef.current;
+		if (!canvas) return null;
+		const rect = canvas.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) return null;
+		const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+		const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+		const xf = computeViewportTransform(
+			project,
+			video?.videoWidth || project.width || 1920,
+			video?.videoHeight || project.height || 1080,
+			canvas.width,
+			canvas.height,
+			currentMs,
+		);
+		return canvasPointToSourceNorm(xf, cx, cy);
+	};
+
+	const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		if (e.button !== 0) return;
+		const pt = getCanvasNormCoords(e);
+		if (!pt) return;
+
+		if (editorTool === "select") {
+			const active = (project.overlays ?? []).filter(
+				(o) => currentMs >= o.startMs && currentMs <= o.endMs,
+			);
+			const hit = [...active].reverse().find((o) => {
+				if (o.kind === "arrow") {
+					const minX = Math.min(o.x, o.x + o.w) - 0.03;
+					const maxX = Math.max(o.x, o.x + o.w) + 0.03;
+					const minY = Math.min(o.y, o.y + o.h) - 0.03;
+					const maxY = Math.max(o.y, o.y + o.h) + 0.03;
+					return pt.normX >= minX && pt.normX <= maxX && pt.normY >= minY && pt.normY <= maxY;
+				}
+				return (
+					pt.normX >= o.x &&
+					pt.normX <= o.x + Math.max(0.06, Math.abs(o.w)) &&
+					pt.normY >= o.y &&
+					pt.normY <= o.y + Math.max(0.05, Math.abs(o.h))
+				);
+			});
+			if (hit) {
+				setSelectedOverlayId(hit.id);
+				e.currentTarget.setPointerCapture(e.pointerId);
+				dragStateRef.current = {
+					mode: "move",
+					overlayId: hit.id,
+					startNormX: pt.normX,
+					startNormY: pt.normY,
+					origX: hit.x,
+					origY: hit.y,
+				};
+			} else {
+				setSelectedOverlayId(null);
+			}
+			return;
+		}
+
+		const startMs = Math.max(0, Math.round(currentMs));
+		const endMs = Math.min(project.durationMs, startMs + 3400);
+		const label =
+			editorTool === "blur"
+				? t("blurBadge")
+				: editorTool === "arrow"
+					? t("arrowBadge")
+					: editorTool === "highlight"
+						? ""
+						: editorTool === "note"
+							? t("noteBadge")
+							: t("calloutBadge");
+		const created: OverlayRegion = {
+			id: `${editorTool}-${Date.now()}`,
+			kind: editorTool,
+			startMs,
+			endMs: Math.max(startMs + 600, endMs),
+			x: pt.normX,
+			y: pt.normY,
+			w: editorTool === "note" ? 0.22 : 0.04,
+			h: editorTool === "note" ? 0.07 : 0.04,
+			label,
+			color: editorColor,
+		};
+		commitChange({
+			...project,
+			overlays: [...(project.overlays ?? []), created],
+		});
+		setSelectedOverlayId(created.id);
+		e.currentTarget.setPointerCapture(e.pointerId);
+		dragStateRef.current = {
+			mode: "create",
+			overlayId: created.id,
+			startNormX: pt.normX,
+			startNormY: pt.normY,
+			origX: pt.normX,
+			origY: pt.normY,
+		};
+	};
+
+	const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+		const drag = dragStateRef.current;
+		if (!drag) return;
+		const pt = getCanvasNormCoords(e);
+		if (!pt) return;
+
+		onChangeProject({
+			...project,
+			overlays: (project.overlays ?? []).map((ov) => {
+				if (ov.id !== drag.overlayId) return ov;
+				if (drag.mode === "move") {
+					const dx = pt.normX - drag.startNormX;
+					const dy = pt.normY - drag.startNormY;
+					return {
+						...ov,
+						x: Math.max(0, Math.min(0.95, drag.origX + dx)),
+						y: Math.max(0, Math.min(0.95, drag.origY + dy)),
+					};
+				}
+				if (ov.kind === "arrow") {
+					return {
+						...ov,
+						x: drag.startNormX,
+						y: drag.startNormY,
+						w: pt.normX - drag.startNormX,
+						h: pt.normY - drag.startNormY,
+					};
+				}
+				return {
+					...ov,
+					x: Math.min(drag.startNormX, pt.normX),
+					y: Math.min(drag.startNormY, pt.normY),
+					w: Math.max(0.04, Math.abs(pt.normX - drag.startNormX)),
+					h: Math.max(0.035, Math.abs(pt.normY - drag.startNormY)),
+				};
+			}),
+		});
+	};
+
+	const handleCanvasPointerUp = () => {
+		if (!dragStateRef.current) return;
+		dragStateRef.current = null;
 	};
 
 	const addChapterAtPlayhead = () => {
@@ -635,8 +825,63 @@ export function StudioEditorView({
 						</div>
 					</div>
 
+					<div className="editor-draw-bar">
+						<div className="chip-row" style={{ alignItems: "center" }}>
+							{(
+								[
+									["select", MousePointer2, t("editorToolSelect")],
+									["callout", SquareDashed, t("editorToolCallout")],
+									["arrow", ArrowUpRight, t("editorToolArrow")],
+									["highlight", Highlighter, t("editorToolHighlight")],
+									["note", StickyNote, t("editorToolNote")],
+									["blur", EyeOff, t("editorToolBlur")],
+								] as Array<[EditorToolMode, typeof MousePointer2, string]>
+							).map(([mode, Icon, label]) => (
+								<button
+									key={mode}
+									type="button"
+									className={`chip-btn${editorTool === mode ? " active" : ""}`}
+									style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+									onClick={() => setEditorTool(mode)}
+								>
+									<Icon size={12} />
+									{label}
+								</button>
+							))}
+						</div>
+						<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+							{EDITOR_DRAW_COLORS.map((hex) => (
+								<button
+									key={hex}
+									type="button"
+									className={`hud-color-dot${editorColor === hex ? " active" : ""}`}
+									style={{ background: hex }}
+									onClick={() => {
+										setEditorColor(hex);
+										if (selectedOverlayId) {
+											commitChange({
+												...project,
+												overlays: (project.overlays ?? []).map((o) =>
+													o.id === selectedOverlayId ? { ...o, color: hex } : o,
+												),
+											});
+										}
+									}}
+									title={hex}
+								/>
+							))}
+						</div>
+					</div>
+
 					<div className="preview-canvas-wrap" style={{ position: "relative" }}>
-						<canvas ref={canvasRef} className="preview-canvas" />
+						<canvas
+							ref={canvasRef}
+							className="preview-canvas"
+							style={{ cursor: editorTool === "select" ? "grab" : "crosshair" }}
+							onPointerDown={handleCanvasPointerDown}
+							onPointerMove={handleCanvasPointerMove}
+							onPointerUp={handleCanvasPointerUp}
+						/>
 						{!videoReady && !videoError ? (
 							<div
 								style={{
@@ -779,74 +1024,172 @@ export function StudioEditorView({
 						</label>
 					</div>
 
-					<div
-						className="timeline-track"
-						role="slider"
-						tabIndex={0}
-						aria-label={t("timelineTitle")}
-						aria-valuemin={0}
-						aria-valuemax={duration}
-						aria-valuenow={Math.round(currentMs)}
-						onClick={(e) => {
-							const rect = e.currentTarget.getBoundingClientRect();
-							seekTo(((e.clientX - rect.left) / Math.max(1, rect.width)) * duration);
-						}}
-						onKeyDown={(e) => {
-							if (e.key === "ArrowLeft") seekTo(currentMs - 500);
-							else if (e.key === "ArrowRight") seekTo(currentMs + 500);
-						}}
-					>
-						{project.zoomRegions.map((z) => (
+					<div className="timeline-lanes">
+						<div className="timeline-lane-row">
+							<span className="timeline-lane-label">{t("laneZoom")}</span>
 							<div
-								key={z.id}
-								className="timeline-pill"
-								style={{
-									left: `${(z.startMs / duration) * 100}%`,
-									width: `${Math.max(2, ((z.endMs - z.startMs) / duration) * 100)}%`,
-									background: "rgba(34, 211, 238, 0.35)",
-									border: "1px solid var(--accent)",
-									color: "var(--fg)",
+								className="timeline-track"
+								role="slider"
+								tabIndex={0}
+								aria-label={t("laneZoom")}
+								aria-valuemin={0}
+								aria-valuemax={duration}
+								aria-valuenow={Math.round(currentMs)}
+								onClick={(e) => {
+									const rect = e.currentTarget.getBoundingClientRect();
+									seekTo(((e.clientX - rect.left) / Math.max(1, rect.width)) * duration);
 								}}
-								title={`${z.zoom.toFixed(2)}x`}
-							>
-								{z.zoom.toFixed(1)}x
-							</div>
-						))}
-						{project.speedRegions.map((s) => (
-							<div
-								key={s.id}
-								className="timeline-pill"
-								style={{
-									left: `${(s.startMs / duration) * 100}%`,
-									width: `${Math.max(2, ((s.endMs - s.startMs) / duration) * 100)}%`,
-									background: "rgba(249, 115, 22, 0.32)",
-									border: "1px solid #f97316",
-									color: "var(--fg)",
+								onKeyDown={(e) => {
+									if (e.key === "ArrowLeft") seekTo(currentMs - 500);
+									else if (e.key === "ArrowRight") seekTo(currentMs + 500);
 								}}
 							>
-								{s.rate}x
+								{project.zoomRegions.map((z) => (
+									<div
+										key={z.id}
+										className="timeline-pill"
+										style={{
+											left: `${(z.startMs / duration) * 100}%`,
+											width: `${Math.max(2.2, ((z.endMs - z.startMs) / duration) * 100)}%`,
+											background: "rgba(34, 211, 238, 0.32)",
+											border: "1px solid var(--accent)",
+											color: "var(--fg)",
+										}}
+										title={`${z.zoom.toFixed(2)}x (${formatMs(z.startMs)} - ${formatMs(z.endMs)})`}
+									>
+										{z.zoom.toFixed(1)}x
+									</div>
+								))}
+								<div
+									className="playhead-line"
+									style={{ left: `${(currentMs / duration) * 100}%` }}
+								/>
 							</div>
-						))}
-						{(project.keystrokes ?? []).map((k) => (
+						</div>
+
+						<div className="timeline-lane-row">
+							<span className="timeline-lane-label">{t("laneOverlays")}</span>
 							<div
-								key={k.id}
-								className="timeline-pill"
-								style={{
-									left: `${(k.startMs / duration) * 100}%`,
-									width: `${Math.max(3, ((k.endMs - k.startMs) / duration) * 100)}%`,
-									top: 15,
-									bottom: 2,
-									background: "rgba(99, 102, 241, 0.36)",
-									border: "1px solid #818cf8",
-									color: "var(--fg)",
-									fontSize: 9,
+								className="timeline-track"
+								role="slider"
+								tabIndex={0}
+								aria-label={t("laneOverlays")}
+								aria-valuemin={0}
+								aria-valuemax={duration}
+								aria-valuenow={Math.round(currentMs)}
+								onClick={(e) => {
+									const rect = e.currentTarget.getBoundingClientRect();
+									seekTo(((e.clientX - rect.left) / Math.max(1, rect.width)) * duration);
 								}}
-								title={k.keys}
+								onKeyDown={(e) => {
+									if (e.key === "ArrowLeft") seekTo(currentMs - 500);
+									else if (e.key === "ArrowRight") seekTo(currentMs + 500);
+								}}
 							>
-								{k.keys}
+								{(project.overlays ?? []).map((ov) => (
+									<button
+										type="button"
+										key={ov.id}
+										className="timeline-pill"
+										style={{
+											left: `${(ov.startMs / duration) * 100}%`,
+											width: `${Math.max(2.5, ((ov.endMs - ov.startMs) / duration) * 100)}%`,
+											background:
+												selectedOverlayId === ov.id
+													? "rgba(250, 204, 21, 0.42)"
+													: "rgba(56, 189, 248, 0.24)",
+											border: `1px solid ${ov.color || "var(--accent)"}`,
+											color: "var(--fg)",
+											cursor: "pointer",
+										}}
+										onClick={(e) => {
+											e.stopPropagation();
+											setSelectedOverlayId(ov.id);
+											seekTo(ov.startMs + 50);
+										}}
+									>
+										{ov.label || ov.kind}
+									</button>
+								))}
+								{project.captions.map((c) => (
+									<div
+										key={c.id}
+										className="timeline-pill"
+										style={{
+											left: `${(c.startMs / duration) * 100}%`,
+											width: `${Math.max(3, ((c.endMs - c.startMs) / duration) * 100)}%`,
+											background: "rgba(16, 185, 129, 0.26)",
+											border: "1px solid #34d399",
+											color: "var(--fg)",
+										}}
+									>
+										{c.text}
+									</div>
+								))}
+								<div
+									className="playhead-line"
+									style={{ left: `${(currentMs / duration) * 100}%` }}
+								/>
 							</div>
-						))}
-						<div className="playhead-line" style={{ left: `${(currentMs / duration) * 100}%` }} />
+						</div>
+
+						<div className="timeline-lane-row">
+							<span className="timeline-lane-label">{t("laneSpeedKeys")}</span>
+							<div
+								className="timeline-track"
+								role="slider"
+								tabIndex={0}
+								aria-label={t("laneSpeedKeys")}
+								aria-valuemin={0}
+								aria-valuemax={duration}
+								aria-valuenow={Math.round(currentMs)}
+								onClick={(e) => {
+									const rect = e.currentTarget.getBoundingClientRect();
+									seekTo(((e.clientX - rect.left) / Math.max(1, rect.width)) * duration);
+								}}
+								onKeyDown={(e) => {
+									if (e.key === "ArrowLeft") seekTo(currentMs - 500);
+									else if (e.key === "ArrowRight") seekTo(currentMs + 500);
+								}}
+							>
+								{project.speedRegions.map((s) => (
+									<div
+										key={s.id}
+										className="timeline-pill"
+										style={{
+											left: `${(s.startMs / duration) * 100}%`,
+											width: `${Math.max(2, ((s.endMs - s.startMs) / duration) * 100)}%`,
+											background: "rgba(249, 115, 22, 0.32)",
+											border: "1px solid #f97316",
+											color: "var(--fg)",
+										}}
+									>
+										{s.rate}x
+									</div>
+								))}
+								{(project.keystrokes ?? []).map((k) => (
+									<div
+										key={k.id}
+										className="timeline-pill"
+										style={{
+											left: `${(k.startMs / duration) * 100}%`,
+											width: `${Math.max(3, ((k.endMs - k.startMs) / duration) * 100)}%`,
+											background: "rgba(99, 102, 241, 0.36)",
+											border: "1px solid #818cf8",
+											color: "var(--fg)",
+											fontSize: 9,
+										}}
+										title={k.keys}
+									>
+										{k.keys}
+									</div>
+								))}
+								<div
+									className="playhead-line"
+									style={{ left: `${(currentMs / duration) * 100}%` }}
+								/>
+							</div>
+						</div>
 					</div>
 
 					<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -1105,23 +1448,58 @@ export function StudioEditorView({
 							</div>
 							<div className="inspector-mini-list">
 								{project.overlays.map((ov) => (
-									<div key={ov.id} className="inspector-mini-row">
-										<span style={{ fontSize: 12 }}>
-											{ov.kind === "blur" ? t("blurBadge") : t("calloutBadge")}:{" "}
-											{ov.label || formatMs(ov.startMs)}
-										</span>
-										<button
-											type="button"
-											className="btn btn-sm"
-											onClick={() =>
-												commitChange({
-													...project,
-													overlays: project.overlays.filter((x) => x.id !== ov.id),
-												})
-											}
-										>
-											<Trash2 size={11} />
-										</button>
+									<div
+										key={ov.id}
+										className="inspector-mini-row"
+										style={{
+											borderColor: selectedOverlayId === ov.id ? "var(--accent)" : undefined,
+											flexDirection: "column",
+											alignItems: "stretch",
+											gap: 5,
+										}}
+									>
+										<div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+											<span
+												style={{
+													width: 8,
+													height: 8,
+													borderRadius: "50%",
+													background: ov.color || "#22d3ee",
+													flexShrink: 0,
+												}}
+											/>
+											<input
+												className="input-field"
+												style={{ padding: "3px 6px", fontSize: 12 }}
+												value={ov.label}
+												placeholder={t("overlayLabelPlaceholder")}
+												onFocus={() => {
+													setSelectedOverlayId(ov.id);
+													seekTo(ov.startMs + 50);
+												}}
+												onChange={(e) =>
+													onChangeProject({
+														...project,
+														overlays: project.overlays.map((x) =>
+															x.id === ov.id ? { ...x, label: e.target.value } : x,
+														),
+													})
+												}
+											/>
+											<button
+												type="button"
+												className="btn btn-sm"
+												onClick={() => {
+													commitChange({
+														...project,
+														overlays: project.overlays.filter((x) => x.id !== ov.id),
+													});
+													if (selectedOverlayId === ov.id) setSelectedOverlayId(null);
+												}}
+											>
+												<Trash2 size={11} />
+											</button>
+										</div>
 									</div>
 								))}
 							</div>

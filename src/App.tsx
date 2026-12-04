@@ -1,6 +1,8 @@
-import { Film, Globe, Moon, Sun, Video } from "lucide-react";
+import { Film, Globe, Minimize2, Moon, PenTool, Sun, Video } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { AnnotationOverlayWindow } from "./components/AnnotationOverlayWindow";
 import { CaptureView } from "./components/CaptureView";
+import { CompactHudWindow } from "./components/CompactHudWindow";
 import { StudioEditorView } from "./components/StudioEditorView";
 import { TeleprompterWindow } from "./components/TeleprompterWindow";
 import { detectDefaultLocale, type Locale, STRINGS, type StringKey } from "./i18n/strings";
@@ -12,9 +14,11 @@ import {
 	deleteStylePreset,
 	getAppInfo,
 	getCaptureInventory,
+	listenProjectReady,
 	listenRecordingStatus,
 	listProjects,
 	listStylePresets,
+	openHudMode,
 	openRecordingsFolder,
 	pauseRecording,
 	pickAndImportVideo,
@@ -25,6 +29,7 @@ import {
 	saveProject,
 	startRecording,
 	stopRecording,
+	toggleAnnotationMode,
 	toggleTeleprompterWindow,
 } from "./lib/tauriBridge";
 import type {
@@ -38,7 +43,11 @@ import type {
 } from "./types";
 
 export function App() {
-	const isTeleprompter = typeof window !== "undefined" && window.location.hash === "#teleprompter";
+	const hash = typeof window !== "undefined" ? window.location.hash : "";
+	const isTeleprompter = hash === "#teleprompter";
+	const isHud = hash === "#hud";
+	const isAnnotation = hash === "#annotation";
+	const isSubWindow = isTeleprompter || isHud || isAnnotation;
 
 	const [locale, setLocale] = useState<Locale>(detectDefaultLocale);
 	const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -100,15 +109,18 @@ export function App() {
 	}, []);
 
 	useEffect(() => {
-		if (isTeleprompter) return;
+		if (isSubWindow) return;
 		void refreshAll();
-		let unlisten: (() => void) | null = null;
+		let unlistenStatus: (() => void) | null = null;
+		let unlistenReady: (() => void) | null = null;
 		void listenRecordingStatus((ev) => {
 			if (ev.state === "recording") {
 				setRecordingState("recording");
 				setFinalizingProgress(null);
+				if (ev.elapsedMs > 0) setElapsedMs(ev.elapsedMs);
 			} else if (ev.state === "paused") {
 				setRecordingState("paused");
+				if (ev.elapsedMs > 0) setElapsedMs(ev.elapsedMs);
 			} else if (ev.state === "finalizing") {
 				setRecordingState("finalizing");
 				setFinalizingProgress((prev) => ({
@@ -123,12 +135,22 @@ export function App() {
 				setErrorText(ev.message);
 			}
 		}).then((fn) => {
-			unlisten = fn;
+			unlistenStatus = fn;
+		});
+		void listenProjectReady((project) => {
+			setRecordingState("idle");
+			setFinalizingProgress(null);
+			setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
+			setActiveProject(project);
+			setTab("editor");
+		}).then((fn) => {
+			unlistenReady = fn;
 		});
 		return () => {
-			unlisten?.();
+			unlistenStatus?.();
+			unlistenReady?.();
 		};
-	}, [isTeleprompter, refreshAll]);
+	}, [isSubWindow, refreshAll]);
 
 	useEffect(() => {
 		if (recordingState !== "recording") return;
@@ -154,6 +176,12 @@ export function App() {
 
 	if (isTeleprompter) {
 		return <TeleprompterWindow t={t} />;
+	}
+	if (isHud) {
+		return <CompactHudWindow t={t} />;
+	}
+	if (isAnnotation) {
+		return <AnnotationOverlayWindow t={t} />;
 	}
 
 	const handleStartRecording = async (req: StartRecordingRequest, countdown: boolean) => {
@@ -207,7 +235,9 @@ export function App() {
 	const handleUpdateProject = (next: StudioProject) => {
 		setActiveProject(next);
 		setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
-		void saveProject(next);
+		if (!next.videoPath.startsWith("blob:")) {
+			void saveProject(next);
+		}
 	};
 
 	const handleImportVideo = async () => {
@@ -268,7 +298,7 @@ export function App() {
 					<img className="brand-icon" src="/openscreen.png" alt="SLScreen" />
 					<span className="brand-title">SLScreen</span>
 					<span className="badge-pill">
-						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.4.0"}`}
+						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.5.0"}`}
 					</span>
 					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>
 				</div>
@@ -298,6 +328,24 @@ export function App() {
 				</div>
 
 				<div className="topbar-actions">
+					<button
+						type="button"
+						className="btn btn-sm"
+						onClick={() => void toggleAnnotationMode()}
+						title={t("hudDrawOpen")}
+					>
+						<PenTool size={14} />
+						{t("annotateBtn")}
+					</button>
+					<button
+						type="button"
+						className="btn btn-sm"
+						onClick={() => void openHudMode(true)}
+						title={`${t("compactHudBtn")} (Ctrl+Shift+M)`}
+					>
+						<Minimize2 size={14} />
+						{t("compactHudBtn")}
+					</button>
 					<button
 						type="button"
 						className="btn btn-sm"
@@ -366,6 +414,8 @@ export function App() {
 					onLoadSampleDemo={() => void handleLoadSampleDemo()}
 					sampleBusy={sampleBusy}
 					onToggleTeleprompter={() => void toggleTeleprompterWindow()}
+					onOpenCompactHud={() => void openHudMode(true)}
+					onToggleAnnotation={() => void toggleAnnotationMode()}
 				/>
 			)}
 		</div>

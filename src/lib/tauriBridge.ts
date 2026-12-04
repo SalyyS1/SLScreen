@@ -1,8 +1,10 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
+	AnnotationCommand,
+	AnnotationVisibility,
 	AppInfo,
 	CaptureInventory,
 	LitterboxExpiryId,
@@ -76,7 +78,7 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.4.0",
+			version: "2.5.0",
 			engine: "Rust + Tauri v2 + Windows Graphics Capture",
 			hasNativeWgc: true,
 			repository: "https://github.com/SalyyS1/SLScreen",
@@ -266,6 +268,73 @@ export async function toggleTeleprompterWindow(): Promise<boolean> {
 		return true;
 	}
 	return invoke<boolean>("toggle_teleprompter_window");
+}
+
+export async function isRecordingNow(): Promise<boolean> {
+	if (!isTauriRuntime()) return false;
+	return invoke<boolean>("is_recording");
+}
+
+export async function openHudMode(hideMain = true): Promise<void> {
+	if (!isTauriRuntime()) {
+		window.open(`${window.location.origin}/#hud`, "_blank", "width=700,height=140");
+		return;
+	}
+	return invoke<void>("open_hud_mode", { hideMain });
+}
+
+export async function exitHudMode(closeHud = true): Promise<void> {
+	if (!isTauriRuntime()) return;
+	return invoke<void>("exit_hud_mode", { closeHud });
+}
+
+export async function toggleAnnotationMode(): Promise<boolean> {
+	if (!isTauriRuntime()) {
+		window.open(`${window.location.origin}/#annotation`, "_blank", "width=1200,height=720");
+		return true;
+	}
+	return invoke<boolean>("toggle_annotation_mode");
+}
+
+export async function setAnnotationClickThrough(passthrough: boolean): Promise<boolean> {
+	if (!isTauriRuntime()) return passthrough;
+	return invoke<boolean>("set_annotation_click_through", { passthrough });
+}
+
+export async function closeAnnotationMode(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	return invoke<void>("close_annotation_mode");
+}
+
+export async function createSampleVideoPath(): Promise<string> {
+	if (!isTauriRuntime()) return "";
+	return invoke<string>("create_sample_video_path");
+}
+
+export async function emitAnnotationCommand(command: AnnotationCommand): Promise<void> {
+	if (!isTauriRuntime()) return;
+	await emit("annotation-command", command);
+}
+
+export async function listenAnnotationCommand(
+	cb: (cmd: AnnotationCommand) => void,
+): Promise<UnlistenFn> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<AnnotationCommand>("annotation-command", (ev) => cb(ev.payload));
+}
+
+export async function listenAnnotationVisibility(
+	cb: (state: AnnotationVisibility) => void,
+): Promise<UnlistenFn> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<AnnotationVisibility>("annotation-visibility", (ev) => cb(ev.payload));
+}
+
+export async function listenProjectReady(
+	cb: (project: StudioProject) => void,
+): Promise<UnlistenFn> {
+	if (!isTauriRuntime()) return () => {};
+	return listen<StudioProject>("project-ready", (ev) => cb(normalizeProject(ev.payload)));
 }
 
 export async function setCaptureExcluded(excluded: boolean): Promise<boolean> {

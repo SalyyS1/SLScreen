@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { STRINGS } from "../i18n/strings";
 import { buildCameraTrack, sampleCameraAt } from "../lib/cameraSpring";
 import {
+	canvasPointToSourceNorm,
 	computePortraitFollowViewport,
+	computeViewportTransform,
 	evaluateCaptionAt,
 	evaluateKeystrokeAt,
 	evaluateOverlaysAt,
@@ -365,6 +367,48 @@ describe("export timeline sampling", () => {
 		// Previously truncated project self-heals back up to telemetry duration
 		const truncated = { ...longTake, durationMs: 1000, trimEndMs: 1000 };
 		expect(resolveSafeMediaDurationMs(truncated, 1.0)).toBe(180_000);
+	});
+
+	it("maps interactive preview canvas clicks back to normalized source coordinates", () => {
+		const proj: StudioProject = {
+			id: "p-map",
+			title: "Map",
+			createdAt: "2026-01-01T00:00:00Z",
+			videoPath: "demo.mp4",
+			webcamPath: null,
+			cursorPath: null,
+			durationMs: 4000,
+			width: 1920,
+			height: 1080,
+			trimStartMs: 0,
+			trimEndMs: 4000,
+			appearance: { ...DEFAULT_APPEARANCE, padding: 0, frame: "none" },
+			zoomRegions: [],
+			speedRegions: [],
+			captions: [],
+			cursorSamples: [],
+			keystrokes: [],
+			overlays: [
+				{
+					id: "ov-note",
+					kind: "note",
+					startMs: 0,
+					endMs: 4000,
+					x: 0.25,
+					y: 0.25,
+					w: 0.2,
+					h: 0.08,
+					label: "Note",
+					color: "#facc15",
+				},
+			],
+			chapters: [],
+		};
+		const xf = computeViewportTransform(proj, 1920, 1080, 1280, 720, 1000);
+		const center = canvasPointToSourceNorm(xf, 640, 360);
+		expect(center.normX).toBeCloseTo(0.5, 3);
+		expect(center.normY).toBeCloseTo(0.5, 3);
+		expect(evaluateOverlaysAt(proj.overlays, 1000)[0].color).toBe("#facc15");
 	});
 });
 

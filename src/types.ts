@@ -2,7 +2,20 @@ export type AspectRatioId = "16:9" | "9:16" | "1:1" | "4:3";
 export type FrameStyleId = "none" | "macos-dark" | "macos-light" | "win11-dark";
 export type KeystrokePositionId = "bottom-left" | "bottom-right" | "top-center";
 export type CameraSpringId = "gentle" | "balanced" | "snappy";
-export type OverlayKind = "blur" | "callout";
+export type OverlayKind = "blur" | "callout" | "arrow" | "highlight" | "note";
+export type AnnotationToolId = "pen" | "highlighter" | "arrow" | "rect" | "step" | "note" | "laser";
+
+export interface AnnotationCommand {
+	type: "tool" | "color" | "width" | "undo" | "redo" | "clear";
+	tool?: AnnotationToolId;
+	color?: string;
+	width?: number;
+}
+
+export interface AnnotationVisibility {
+	open: boolean;
+	passthrough: boolean;
+}
 export type PublishProviderId = "catbox" | "litterbox" | "0x0" | "custom";
 export type LitterboxExpiryId = "1h" | "12h" | "24h" | "72h";
 
@@ -116,6 +129,7 @@ export interface OverlayRegion {
 	w: number;
 	h: number;
 	label: string;
+	color?: string;
 }
 
 export interface ChapterMarker {
