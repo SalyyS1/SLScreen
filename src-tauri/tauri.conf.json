@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "SLScreen",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "identifier": "vn.salyyy.slscreen",
   "build": {
     "beforeDevCommand": "pnpm dev",

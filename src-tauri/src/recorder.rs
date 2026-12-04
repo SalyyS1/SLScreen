@@ -271,7 +271,7 @@ impl RecorderManager {
             has_display_bounds: req.source_type == "display",
             capture_system_audio: req.capture_system_audio,
             capture_mic: req.capture_mic,
-            capture_cursor: req.capture_cursor,
+            capture_cursor: !req.capture_cursor,
             webcam_enabled: req.webcam_enabled,
             prefer_software_encoder: req.prefer_software_encoder,
             hide_desktop_icons: req.hide_desktop_icons,
@@ -378,6 +378,7 @@ impl RecorderManager {
         let stop_clone = Arc::clone(&stop_flag);
         let samples_clone = Arc::clone(&cursor_samples);
         let keystrokes_clone = Arc::clone(&keystrokes);
+        let track_cursor = req.capture_cursor;
         let track_keys = req.capture_keystrokes;
         let cursor_thread = thread::spawn(move || {
             let spawn_t0 = Instant::now();
@@ -397,9 +398,11 @@ impl RecorderManager {
                 if !paused_clone.load(Ordering::Relaxed) {
                     active_dur += dt;
                     let active_ms = active_dur.as_millis() as u64;
-                    let sample = poll_cursor_sample(&bounds_clone, active_ms);
-                    if let Ok(mut vec) = samples_clone.lock() {
-                        vec.push(sample);
+                    if track_cursor {
+                        let sample = poll_cursor_sample(&bounds_clone, active_ms);
+                        if let Ok(mut vec) = samples_clone.lock() {
+                            vec.push(sample);
+                        }
                     }
                     if track_keys {
                         if let Some(combo) = poll_shortcut_combo() {
