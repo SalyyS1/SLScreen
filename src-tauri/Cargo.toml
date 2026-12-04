@@ -1,0 +1,51 @@
+[package]
+name = "slscreen"
+version = "2.0.0"
+description = "SLScreen - Crystal Aqua Rust + Tauri v2 screen recorder and demo video studio."
+authors = ["SalyyS1", "Siddharth Vaddem", "OpenScreen contributors"]
+license = "MIT"
+homepage = "https://github.com/SalyyS1/SLScreen"
+repository = "https://github.com/SalyyS1/SLScreen"
+edition = "2021"
+
+[lib]
+name = "slscreen_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+slscreen-core = { path = "../crates/slscreen-core" }
+tauri = { version = "2", features = ["protocol-asset", "tray-icon", "image-ico", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+winapi = { version = "0.3", features = [
+    "dwmapi",
+    "minwindef",
+    "mmeapi",
+    "mmsystem",
+    "processthreadsapi",
+    "windef",
+    "wingdi",
+    "winnt",
+    "winuser",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

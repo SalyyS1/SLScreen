@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+target/
+crates/*/target/
+src-tauri/target/
+src-tauri/bin/*.exe
+native/wgc-capture/build/
+*.log
+.DS_Store
+Thumbs.db

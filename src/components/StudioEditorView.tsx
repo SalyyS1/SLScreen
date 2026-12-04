@@ -1,0 +1,959 @@
+import {
+	ArrowLeft,
+	Check,
+	Copy,
+	Download,
+	FolderOpen,
+	Pause,
+	Play,
+	Plus,
+	Redo2,
+	Sparkles,
+	SwatchBook,
+	Trash2,
+	Undo2,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { StringKey } from "../i18n/strings";
+import { evaluateSpeedAt, renderStudioFrame, resolveOutputDimensions } from "../lib/compositor";
+import {
+	type ExportFormat,
+	type ExportProgress,
+	type ExportResolution,
+	exportStudioProject,
+} from "../lib/exporter";
+import { SOLID_COLORS, STUDIO_GRADIENTS, sameAppearance } from "../lib/presets";
+import { mediaFileUrl, openInFolder, pickExportSavePath } from "../lib/tauriBridge";
+import type {
+	AspectRatioId,
+	FrameStyleId,
+	StudioPreset,
+	StudioProject,
+	StyleAppearance,
+} from "../types";
+
+interface StudioEditorViewProps {
+	t: (k: StringKey) => string;
+	project: StudioProject;
+	presets: StudioPreset[];
+	onChangeProject: (next: StudioProject) => void;
+	onAutoZoom: () => void;
+	onCreatePreset: (name: string, appearance: StyleAppearance) => Promise<void>;
+	onDeletePreset: (id: string) => Promise<void>;
+	onBackToCapture: () => void;
+}
+
+function formatMs(ms: number): string {
+	const total = Math.max(0, ms / 1000);
+	const m = Math.floor(total / 60);
+	const s = (total % 60).toFixed(1).padStart(4, "0");
+	return `${m}:${s}`;
+}
+
+export function StudioEditorView({
+	t,
+	project,
+	presets,
+	onChangeProject,
+	onAutoZoom,
+	onCreatePreset,
+	onDeletePreset,
+	onBackToCapture,
+}: StudioEditorViewProps) {
+	const videoRef = useRef<HTMLVideoElement | null>(null);
+	const canvasRef = useRef<HTMLCanvasElement | null>(null);
+	const [playing, setPlaying] = useState(false);
+	const [currentMs, setCurrentMs] = useState(project.trimStartMs);
+	const [history, setHistory] = useState<StudioProject[]>([]);
+	const [future, setFuture] = useState<StudioProject[]>([]);
+
+	const [presetsOpen, setPresetsOpen] = useState(false);
+	const [newPresetName, setNewPresetName] = useState("");
+	const [captionInput, setCaptionInput] = useState("");
+
+	const [exportOpen, setExportOpen] = useState(false);
+	const [exportFormat, setExportFormat] = useState<ExportFormat>("mp4");
+	const [exportRes, setExportRes] = useState<ExportResolution>(1080);
+	const [exportFps, setExportFps] = useState<number>(60);
+	const [exportBitrate, setExportBitrate] = useState<number>(12);
+	const [exportBusy, setExportBusy] = useState(false);
+	const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+	const [exportSavedPath, setExportSavedPath] = useState<string | null>(null);
+	const [exportError, setExportError] = useState<string | null>(null);
+	const [copiedForPath, setCopiedForPath] = useState<string | null>(null);
+
+	const commitChange = useCallback(
+		(next: StudioProject) => {
+			setHistory((prev) => [...prev.slice(-29), project]);
+			setFuture([]);
+			onChangeProject(next);
+		},
+		[onChangeProject, project],
+	);
+
+	const updateAppearance = useCallback(
+		(patch: Partial<StyleAppearance>) => {
+			commitChange({
+				...project,
+				appearance: { ...project.appearance, ...patch },
+			});
+		},
+		[commitChange, project],
+	);
+
+	const undo = useCallback(() => {
+		if (history.length === 0) return;
+		const prev = history[history.length - 1];
+		setHistory((h) => h.slice(0, -1));
+		setFuture((f) => [project, ...f]);
+		onChangeProject(prev);
+	}, [history, onChangeProject, project]);
+
+	const redo = useCallback(() => {
+		if (future.length === 0) return;
+		const next = future[0];
+		setFuture((f) => f.slice(1));
+		setHistory((h) => [...h, project]);
+		onChangeProject(next);
+	}, [future, onChangeProject, project]);
+
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+				e.preventDefault();
+				undo();
+			} else if (
+				(e.ctrlKey || e.metaKey) &&
+				(e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))
+			) {
+				e.preventDefault();
+				redo();
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [redo, undo]);
+
+	const previewDims = useMemo(
+		() => resolveOutputDimensions(project.appearance.aspectRatio, 540),
+		[project.appearance.aspectRatio],
+	);
+
+	// Continuous Canvas2D studio render loop
+	useEffect(() => {
+		let raf = 0;
+		const draw = () => {
+			const canvas = canvasRef.current;
+			const video = videoRef.current;
+			if (canvas) {
+				if (canvas.width !== previewDims.width || canvas.height !== previewDims.height) {
+					canvas.width = previewDims.width;
+					canvas.height = previewDims.height;
+				}
+				const ctx = canvas.getContext("2d");
+				if (ctx) {
+					const tMs = video ? video.currentTime * 1000 : currentMs;
+					if (video && playing) {
+						video.playbackRate = evaluateSpeedAt(project.speedRegions, tMs);
+						setCurrentMs(tMs);
+						if (tMs >= (project.trimEndMs || project.durationMs)) {
+							video.currentTime = project.trimStartMs / 1000;
+						}
+					}
+					renderStudioFrame(
+						ctx,
+						video && video.readyState >= 2 ? video : null,
+						video?.videoWidth || project.width || 1920,
+						video?.videoHeight || project.height || 1080,
+						project,
+						tMs,
+						canvas.width,
+						canvas.height,
+					);
+				}
+			}
+			raf = requestAnimationFrame(draw);
+		};
+		raf = requestAnimationFrame(draw);
+		return () => cancelAnimationFrame(raf);
+	}, [currentMs, playing, previewDims.height, previewDims.width, project]);
+
+	const togglePlay = () => {
+		const video = videoRef.current;
+		if (!video) return;
+		if (video.paused) {
+			if (
+				video.currentTime * 1000 < project.trimStartMs ||
+				video.currentTime * 1000 >= project.trimEndMs
+			) {
+				video.currentTime = project.trimStartMs / 1000;
+			}
+			void video.play();
+			setPlaying(true);
+		} else {
+			video.pause();
+			setPlaying(false);
+		}
+	};
+
+	const seekTo = (ms: number) => {
+		const clamped = Math.max(0, Math.min(project.durationMs, ms));
+		setCurrentMs(clamped);
+		if (videoRef.current) {
+			videoRef.current.currentTime = clamped / 1000;
+		}
+	};
+
+	const addZoomAtPlayhead = () => {
+		const startMs = Math.max(0, Math.round(currentMs));
+		const endMs = Math.min(project.durationMs, startMs + 2200);
+		commitChange({
+			...project,
+			zoomRegions: [
+				...project.zoomRegions,
+				{
+					id: `zoom-${Date.now()}`,
+					startMs,
+					endMs: Math.max(startMs + 500, endMs),
+					zoom: 1.85,
+					focusX: 0.5,
+					focusY: 0.5,
+				},
+			],
+		});
+	};
+
+	const addSpeedAtPlayhead = () => {
+		const startMs = Math.max(0, Math.round(currentMs));
+		const endMs = Math.min(project.durationMs, startMs + 3000);
+		commitChange({
+			...project,
+			speedRegions: [
+				...project.speedRegions,
+				{
+					id: `speed-${Date.now()}`,
+					startMs,
+					endMs: Math.max(startMs + 500, endMs),
+					rate: 2.0,
+				},
+			],
+		});
+	};
+
+	const addCaptionAtPlayhead = () => {
+		if (!captionInput.trim()) return;
+		const startMs = Math.max(0, Math.round(currentMs));
+		const endMs = Math.min(project.durationMs, startMs + 2800);
+		commitChange({
+			...project,
+			captions: [
+				...project.captions,
+				{
+					id: `cap-${Date.now()}`,
+					startMs,
+					endMs: Math.max(startMs + 500, endMs),
+					text: captionInput.trim(),
+				},
+			],
+		});
+		setCaptionInput("");
+	};
+
+	const runExport = async () => {
+		setExportError(null);
+		setExportSavedPath(null);
+		const safeTitle = (project.title || "SLScreen")
+			.replace(/[^a-z0-9-_]+/gi, "_")
+			.replace(/^_+|_+$/g, "")
+			.slice(0, 48);
+		const suggested = `${safeTitle || "SLScreen"}.${exportFormat}`;
+		const chosen = await pickExportSavePath(suggested, exportFormat);
+		if (!chosen) return;
+
+		setExportBusy(true);
+		setExportProgress({ currentFrame: 0, totalFrames: 1, percent: 0 });
+		try {
+			const saved = await exportStudioProject(
+				project,
+				{
+					format: exportFormat,
+					resolution: exportRes,
+					fps: exportFps,
+					bitrateMbps: exportBitrate,
+					outputPath: chosen,
+				},
+				setExportProgress,
+			);
+			setExportSavedPath(saved);
+		} catch (err) {
+			setExportError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setExportBusy(false);
+		}
+	};
+
+	const copySavedPath = async (filePath: string) => {
+		try {
+			await navigator.clipboard.writeText(filePath);
+			setCopiedForPath(filePath);
+		} catch {
+			// clipboard unavailable
+		}
+	};
+
+	const builtInPresets = presets.filter((p) => p.builtIn);
+	const userPresets = presets.filter((p) => !p.builtIn);
+	const duration = Math.max(1, project.durationMs);
+	const copiedPath = exportSavedPath !== null && copiedForPath === exportSavedPath;
+
+	return (
+		<>
+			<div className="editor-shell">
+				<video
+					ref={videoRef}
+					src={mediaFileUrl(project.videoPath)}
+					crossOrigin="anonymous"
+					style={{ display: "none" }}
+					onLoadedMetadata={(e) => {
+						const v = e.currentTarget;
+						if (Number.isFinite(v.duration) && v.duration > 0) {
+							const durMs = Math.round(v.duration * 1000);
+							if (Math.abs(durMs - project.durationMs) > 400) {
+								onChangeProject({
+									...project,
+									durationMs: durMs,
+									trimEndMs: Math.min(project.trimEndMs || durMs, durMs),
+									width: v.videoWidth || project.width,
+									height: v.videoHeight || project.height,
+								});
+							}
+						}
+					}}
+					onEnded={() => setPlaying(false)}
+				>
+					<track kind="captions" />
+				</video>
+
+				<div className="preview-stage">
+					<div
+						style={{
+							height: 44,
+							padding: "0 12px",
+							borderBottom: "1px solid var(--border)",
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							gap: 8,
+						}}
+					>
+						<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+							<button type="button" className="btn btn-sm" onClick={onBackToCapture}>
+								<ArrowLeft size={14} />
+								{t("backToCapture")}
+							</button>
+							<span style={{ fontSize: 13, fontWeight: 700 }}>{project.title}</span>
+						</div>
+
+						<div style={{ display: "flex", alignItems: "center", gap: 6, position: "relative" }}>
+							<button
+								type="button"
+								className="btn btn-sm"
+								onClick={undo}
+								disabled={history.length === 0}
+								title={t("undo")}
+							>
+								<Undo2 size={14} />
+							</button>
+							<button
+								type="button"
+								className="btn btn-sm"
+								onClick={redo}
+								disabled={future.length === 0}
+								title={t("redo")}
+							>
+								<Redo2 size={14} />
+							</button>
+
+							<div style={{ position: "relative" }}>
+								<button
+									type="button"
+									className="btn btn-sm"
+									onClick={() => setPresetsOpen((v) => !v)}
+								>
+									<SwatchBook size={14} />
+									{t("presetsBtn")}
+								</button>
+								{presetsOpen ? (
+									<div className="popover-menu">
+										<div className="section-title" style={{ padding: "4px 8px" }}>
+											{t("studioPresetsGroup")}
+										</div>
+										{builtInPresets.map((p) => {
+											const active = sameAppearance(project.appearance, p.appearance);
+											return (
+												<button
+													key={p.id}
+													type="button"
+													className={`popover-row${active ? " active" : ""}`}
+													onClick={() => {
+														commitChange({ ...project, appearance: { ...p.appearance } });
+														setPresetsOpen(false);
+													}}
+												>
+													<span>{p.name}</span>
+													<span style={{ fontSize: 11, color: "var(--muted)" }}>{p.badge}</span>
+												</button>
+											);
+										})}
+										{userPresets.length > 0 ? (
+											<>
+												<div className="section-title" style={{ padding: "6px 8px 2px" }}>
+													{t("savedPresetsGroup")}
+												</div>
+												{userPresets.map((p) => (
+													<div key={p.id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+														<button
+															type="button"
+															className={`popover-row${sameAppearance(project.appearance, p.appearance) ? " active" : ""}`}
+															onClick={() => {
+																commitChange({ ...project, appearance: { ...p.appearance } });
+																setPresetsOpen(false);
+															}}
+														>
+															<span>{p.name}</span>
+															<span style={{ fontSize: 11, color: "var(--muted)" }}>{p.badge}</span>
+														</button>
+														<button
+															type="button"
+															className="btn btn-sm"
+															onClick={() => void onDeletePreset(p.id)}
+														>
+															<Trash2 size={12} />
+														</button>
+													</div>
+												))}
+											</>
+										) : null}
+										<div
+											style={{
+												borderTop: "1px solid var(--border)",
+												paddingTop: 8,
+												marginTop: 4,
+												display: "flex",
+												gap: 6,
+											}}
+										>
+											<input
+												className="input-field"
+												value={newPresetName}
+												placeholder={t("presetNamePlaceholder")}
+												onChange={(e) => setNewPresetName(e.target.value)}
+											/>
+											<button
+												type="button"
+												className="btn btn-primary btn-sm"
+												onClick={() => {
+													if (!newPresetName.trim()) return;
+													void onCreatePreset(newPresetName.trim(), project.appearance);
+													setNewPresetName("");
+												}}
+											>
+												{t("save")}
+											</button>
+										</div>
+									</div>
+								) : null}
+							</div>
+
+							<button
+								type="button"
+								className="btn btn-primary btn-sm"
+								onClick={() => {
+									setExportOpen(true);
+									setExportSavedPath(null);
+									setExportError(null);
+								}}
+							>
+								<Download size={14} />
+								{t("exportBtn")}
+							</button>
+						</div>
+					</div>
+
+					<div className="preview-canvas-wrap">
+						<canvas ref={canvasRef} className="preview-canvas" />
+					</div>
+
+					<div className="transport-bar">
+						<button type="button" className="btn btn-sm" onClick={togglePlay}>
+							{playing ? <Pause size={14} /> : <Play size={14} />}
+						</button>
+						<input
+							type="range"
+							min={0}
+							max={duration}
+							step={20}
+							value={Math.min(duration, currentMs)}
+							style={{ flex: 1, accentColor: "var(--accent)" }}
+							onChange={(e) => seekTo(Number(e.target.value))}
+						/>
+						<span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--muted)" }}>
+							{formatMs(currentMs)} / {formatMs(duration)}
+						</span>
+					</div>
+				</div>
+
+				<div className="timeline-pane">
+					<div
+						style={{
+							display: "flex",
+							alignItems: "center",
+							justifyContent: "space-between",
+							gap: 8,
+						}}
+					>
+						<span className="section-title">{t("timelineTitle")}</span>
+						<div className="chip-row">
+							<button type="button" className="btn btn-sm" onClick={onAutoZoom}>
+								<Sparkles size={13} />
+								{t("autoZoomBtn")}
+							</button>
+							<button type="button" className="btn btn-sm" onClick={addZoomAtPlayhead}>
+								{t("addZoomBtn")}
+							</button>
+							<button type="button" className="btn btn-sm" onClick={addSpeedAtPlayhead}>
+								{t("addSpeedBtn")}
+							</button>
+						</div>
+					</div>
+
+					<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, fontSize: 12 }}>
+						<label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+							<span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>
+								{t("trimStart")}: {formatMs(project.trimStartMs)}
+							</span>
+							<input
+								type="range"
+								min={0}
+								max={Math.max(0, project.trimEndMs - 300)}
+								value={project.trimStartMs}
+								style={{ flex: 1, accentColor: "var(--danger)" }}
+								onChange={(e) => commitChange({ ...project, trimStartMs: Number(e.target.value) })}
+							/>
+						</label>
+						<label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+							<span style={{ color: "var(--muted)", whiteSpace: "nowrap" }}>
+								{t("trimEnd")}: {formatMs(project.trimEndMs)}
+							</span>
+							<input
+								type="range"
+								min={Math.min(duration, project.trimStartMs + 300)}
+								max={duration}
+								value={project.trimEndMs || duration}
+								style={{ flex: 1, accentColor: "var(--danger)" }}
+								onChange={(e) => commitChange({ ...project, trimEndMs: Number(e.target.value) })}
+							/>
+						</label>
+					</div>
+
+					<div
+						className="timeline-track"
+						role="slider"
+						tabIndex={0}
+						aria-label={t("timelineTitle")}
+						aria-valuemin={0}
+						aria-valuemax={duration}
+						aria-valuenow={Math.round(currentMs)}
+						onClick={(e) => {
+							const rect = e.currentTarget.getBoundingClientRect();
+							seekTo(((e.clientX - rect.left) / Math.max(1, rect.width)) * duration);
+						}}
+						onKeyDown={(e) => {
+							if (e.key === "ArrowLeft") seekTo(currentMs - 500);
+							else if (e.key === "ArrowRight") seekTo(currentMs + 500);
+						}}
+					>
+						{project.zoomRegions.map((z) => (
+							<div
+								key={z.id}
+								className="timeline-pill"
+								style={{
+									left: `${(z.startMs / duration) * 100}%`,
+									width: `${Math.max(2, ((z.endMs - z.startMs) / duration) * 100)}%`,
+									background: "rgba(34, 211, 238, 0.35)",
+									border: "1px solid var(--accent)",
+									color: "var(--fg)",
+								}}
+								title={`${z.zoom.toFixed(2)}x`}
+							>
+								{z.zoom.toFixed(1)}x
+							</div>
+						))}
+						{project.speedRegions.map((s) => (
+							<div
+								key={s.id}
+								className="timeline-pill"
+								style={{
+									left: `${(s.startMs / duration) * 100}%`,
+									width: `${Math.max(2, ((s.endMs - s.startMs) / duration) * 100)}%`,
+									background: "rgba(249, 115, 22, 0.32)",
+									border: "1px solid #f97316",
+									color: "var(--fg)",
+								}}
+							>
+								{s.rate}x
+							</div>
+						))}
+						<div className="playhead-line" style={{ left: `${(currentMs / duration) * 100}%` }} />
+					</div>
+
+					<div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+						<input
+							className="input-field"
+							value={captionInput}
+							placeholder={t("captionPlaceholder")}
+							onChange={(e) => setCaptionInput(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Enter") addCaptionAtPlayhead();
+							}}
+						/>
+						<button type="button" className="btn btn-sm" onClick={addCaptionAtPlayhead}>
+							<Plus size={13} />
+							{t("addCaptionBtn")}
+						</button>
+						<span style={{ fontSize: 11, color: "var(--muted)", whiteSpace: "nowrap" }}>
+							{project.zoomRegions.length} {t("zoomCount")} | {project.captions.length}{" "}
+							{t("captionCount")}
+						</span>
+					</div>
+				</div>
+
+				<aside className="inspector-pane">
+					<div className="section-title">{t("sectionBackground")}</div>
+
+					<div>
+						<div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+							{t("aspectRatio")}
+						</div>
+						<div className="chip-row">
+							{(["16:9", "9:16", "1:1", "4:3"] as AspectRatioId[]).map((ratio) => (
+								<button
+									key={ratio}
+									type="button"
+									className={`chip-btn${project.appearance.aspectRatio === ratio ? " active" : ""}`}
+									onClick={() => updateAppearance({ aspectRatio: ratio })}
+								>
+									{ratio}
+								</button>
+							))}
+						</div>
+					</div>
+
+					<div>
+						<div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+							Crystal Aqua & Studio Gradients
+						</div>
+						<div className="swatch-grid">
+							{STUDIO_GRADIENTS.map((g) => (
+								<button
+									key={g.name}
+									type="button"
+									title={g.name}
+									className={`swatch-btn${project.appearance.wallpaper === g.css ? " active" : ""}`}
+									style={{ background: g.css }}
+									onClick={() => updateAppearance({ wallpaper: g.css })}
+								/>
+							))}
+						</div>
+					</div>
+
+					<div className="swatch-grid">
+						{SOLID_COLORS.map((hex) => (
+							<button
+								key={hex}
+								type="button"
+								title={hex}
+								className={`swatch-btn${project.appearance.wallpaper === hex ? " active" : ""}`}
+								style={{ background: hex }}
+								onClick={() => updateAppearance({ wallpaper: hex })}
+							/>
+						))}
+					</div>
+
+					<div>
+						<div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
+							{t("frameStyle")}
+						</div>
+						<div className="chip-row">
+							{(
+								[
+									["none", t("frameNone")],
+									["macos-dark", t("frameMacDark")],
+									["macos-light", t("frameMacLight")],
+									["win11-dark", t("frameWinDark")],
+								] as Array<[FrameStyleId, string]>
+							).map(([id, label]) => (
+								<button
+									key={id}
+									type="button"
+									className={`chip-btn${project.appearance.frame === id ? " active" : ""}`}
+									onClick={() => updateAppearance({ frame: id })}
+								>
+									{label}
+								</button>
+							))}
+						</div>
+					</div>
+
+					<label style={{ fontSize: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+						<span>
+							{t("paddingLabel")}: {project.appearance.padding}px
+						</span>
+						<input
+							type="range"
+							min={0}
+							max={96}
+							value={project.appearance.padding}
+							style={{ accentColor: "var(--accent)" }}
+							onChange={(e) => updateAppearance({ padding: Number(e.target.value) })}
+						/>
+					</label>
+
+					<label style={{ fontSize: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+						<span>
+							{t("radiusLabel")}: {project.appearance.borderRadius}px
+						</span>
+						<input
+							type="range"
+							min={0}
+							max={32}
+							value={project.appearance.borderRadius}
+							style={{ accentColor: "var(--accent)" }}
+							onChange={(e) => updateAppearance({ borderRadius: Number(e.target.value) })}
+						/>
+					</label>
+
+					<label style={{ fontSize: 12, display: "flex", flexDirection: "column", gap: 4 }}>
+						<span>
+							{t("shadowLabel")}: {Math.round(project.appearance.shadowIntensity * 100)}%
+						</span>
+						<input
+							type="range"
+							min={0}
+							max={100}
+							value={Math.round(project.appearance.shadowIntensity * 100)}
+							style={{ accentColor: "var(--accent)" }}
+							onChange={(e) => updateAppearance({ shadowIntensity: Number(e.target.value) / 100 })}
+						/>
+					</label>
+
+					<label className="toggle-row">
+						<span>{t("cursorHighlight")}</span>
+						<input
+							type="checkbox"
+							checked={project.appearance.cursorHighlight}
+							onChange={(e) => updateAppearance({ cursorHighlight: e.target.checked })}
+						/>
+					</label>
+				</aside>
+			</div>
+
+			{exportOpen ? (
+				<div className="modal-backdrop">
+					<div className="modal-card">
+						<div>
+							<h3 style={{ margin: 0, fontSize: 17 }}>{t("exportTitle")}</h3>
+							<p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
+								{t("exportSubtitle")}
+							</p>
+						</div>
+
+						<div>
+							<div className="section-title" style={{ marginBottom: 6 }}>
+								{t("quickProfiles")}
+							</div>
+							<div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
+								<button
+									type="button"
+									className={`chip-btn${exportFormat === "mp4" && exportRes === 1080 && exportFps === 60 ? " active" : ""}`}
+									disabled={exportBusy}
+									onClick={() => {
+										setExportFormat("mp4");
+										setExportRes(1080);
+										setExportFps(60);
+										setExportBitrate(14);
+									}}
+								>
+									{t("profileYoutube")}
+								</button>
+								<button
+									type="button"
+									className={`chip-btn${exportFormat === "mp4" && exportRes === 720 && exportFps === 30 ? " active" : ""}`}
+									disabled={exportBusy}
+									onClick={() => {
+										setExportFormat("mp4");
+										setExportRes(720);
+										setExportFps(30);
+										setExportBitrate(4);
+									}}
+								>
+									{t("profileDiscord")}
+								</button>
+								<button
+									type="button"
+									className={`chip-btn${exportFormat === "gif" ? " active" : ""}`}
+									disabled={exportBusy}
+									onClick={() => {
+										setExportFormat("gif");
+										setExportRes(720);
+										setExportFps(15);
+									}}
+								>
+									{t("profileReadmeGif")}
+								</button>
+							</div>
+						</div>
+
+						<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+							<button
+								type="button"
+								className={`chip-btn${exportFormat === "mp4" ? " active" : ""}`}
+								disabled={exportBusy}
+								onClick={() => setExportFormat("mp4")}
+							>
+								{t("formatMp4")}
+							</button>
+							<button
+								type="button"
+								className={`chip-btn${exportFormat === "gif" ? " active" : ""}`}
+								disabled={exportBusy}
+								onClick={() => {
+									setExportFormat("gif");
+									setExportFps(15);
+								}}
+							>
+								{t("formatGif")}
+							</button>
+						</div>
+
+						{exportFormat === "mp4" ? (
+							<div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 12 }}>
+								<span style={{ color: "var(--muted)" }}>{t("resolutionLabel")}:</span>
+								{([720, 1080] as ExportResolution[]).map((r) => (
+									<button
+										key={r}
+										type="button"
+										className={`chip-btn${exportRes === r ? " active" : ""}`}
+										disabled={exportBusy}
+										onClick={() => setExportRes(r)}
+									>
+										{r}p
+									</button>
+								))}
+								{[30, 60].map((f) => (
+									<button
+										key={f}
+										type="button"
+										className={`chip-btn${exportFps === f ? " active" : ""}`}
+										disabled={exportBusy}
+										onClick={() => setExportFps(f)}
+									>
+										{f} FPS
+									</button>
+								))}
+							</div>
+						) : null}
+
+						{exportBusy && exportProgress ? (
+							<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+								<div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+									<span>{t("exportingFrames")}</span>
+									<strong>{Math.round(exportProgress.percent)}%</strong>
+								</div>
+								<div
+									style={{
+										height: 8,
+										borderRadius: 99,
+										background: "var(--surface-2)",
+										overflow: "hidden",
+									}}
+								>
+									<div
+										style={{
+											height: "100%",
+											width: `${Math.min(100, exportProgress.percent)}%`,
+											background: "var(--accent)",
+										}}
+									/>
+								</div>
+							</div>
+						) : null}
+
+						{exportError ? (
+							<div style={{ color: "var(--danger)", fontSize: 12 }}>{exportError}</div>
+						) : null}
+
+						{exportSavedPath ? (
+							<div
+								style={{
+									padding: 12,
+									borderRadius: 10,
+									border: "1px solid var(--accent)",
+									background: "var(--accent-soft)",
+									display: "flex",
+									flexDirection: "column",
+									gap: 8,
+								}}
+							>
+								<strong style={{ fontSize: 13 }}>{t("exportDoneTitle")}</strong>
+								<div
+									style={{ fontSize: 11, fontFamily: "var(--font-mono)", wordBreak: "break-all" }}
+								>
+									{exportSavedPath}
+								</div>
+								<div style={{ display: "flex", gap: 8 }}>
+									<button
+										type="button"
+										className="btn btn-sm"
+										onClick={() => void openInFolder(exportSavedPath)}
+									>
+										<FolderOpen size={14} />
+										{t("showInFolder")}
+									</button>
+									<button
+										type="button"
+										className="btn btn-sm"
+										onClick={() => void copySavedPath(exportSavedPath)}
+									>
+										{copiedPath ? <Check size={14} /> : <Copy size={14} />}
+										{copiedPath ? t("copiedPath") : t("copyPath")}
+									</button>
+								</div>
+							</div>
+						) : null}
+
+						<div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+							<button
+								type="button"
+								className="btn"
+								disabled={exportBusy}
+								onClick={() => setExportOpen(false)}
+							>
+								{t("close")}
+							</button>
+							<button
+								type="button"
+								className="btn btn-primary"
+								disabled={exportBusy}
+								onClick={() => void runExport()}
+							>
+								<Download size={14} />
+								{t("exportStart")}
+							</button>
+						</div>
+					</div>
+				</div>
+			) : null}
+		</>
+	);
+}

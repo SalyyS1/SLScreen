@@ -1,0 +1,53 @@
+{
+	"name": "slscreen",
+	"private": true,
+	"version": "2.0.0",
+	"description": "SLScreen - Ultra-lightweight Rust + Tauri v2 Crystal Aqua screen recorder and demo video studio for Windows.",
+	"homepage": "https://github.com/SalyyS1/SLScreen",
+	"license": "MIT",
+	"type": "module",
+	"author": {
+		"name": "SalyyS1",
+		"url": "https://github.com/SalyyS1"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/SalyyS1/SLScreen.git"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "tsc --noEmit && vite build",
+		"preview": "vite preview",
+		"tauri": "tauri",
+		"test": "vitest --run",
+		"lint": "biome check src scripts",
+		"lint:fix": "biome check --write src scripts",
+		"hooks:generate": "node scripts/generate-nsis-hooks.mjs",
+		"hooks:check": "node scripts/generate-nsis-hooks.mjs --check",
+		"build:wgc": "node scripts/build-windows-wgc-helper.mjs"
+	},
+	"dependencies": {
+		"@tauri-apps/api": "^2.11.1",
+		"@tauri-apps/plugin-dialog": "^2.7.2",
+		"@tauri-apps/plugin-global-shortcut": "^2.3.1",
+		"@tauri-apps/plugin-opener": "^2.5.3",
+		"lucide-react": "^0.545.0",
+		"mp4-muxer": "^5.1.4",
+		"react": "^18.3.1",
+		"react-dom": "^18.3.1"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.4.12",
+		"@tauri-apps/cli": "^2.11.4",
+		"@testing-library/jest-dom": "^6.9.1",
+		"@testing-library/react": "^16.3.2",
+		"@types/node": "^22.19.17",
+		"@types/react": "^18.3.28",
+		"@types/react-dom": "^18.3.7",
+		"@vitejs/plugin-react": "^5.2.0",
+		"jsdom": "^26.1.0",
+		"typescript": "^5.9.3",
+		"vite": "^7.3.6",
+		"vitest": "^4.1.10"
+	}
+}

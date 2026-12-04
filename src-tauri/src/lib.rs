@@ -1,0 +1,333 @@
+mod recorder;
+mod sources;
+mod window_ops;
+
+use recorder::{RecorderManager, StartRecordingRequest};
+use slscreen_core::cursor_zoom::generate_auto_zoom_regions;
+use slscreen_core::presets::{
+    built_in_presets, create_user_preset, delete_user_preset, load_user_presets, StudioPreset,
+    StyleAppearance,
+};
+use slscreen_core::projects::{delete_project, load_projects, upsert_project, StudioProject};
+use slscreen_core::teleprompter::{
+    load_teleprompter_state, save_teleprompter_state, TeleprompterState,
+};
+use sources::{list_capture_inventory, CaptureInventory};
+use std::path::PathBuf;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, State};
+use window_ops::{
+    reveal_in_folder, set_window_capture_excluded, toggle_teleprompter, ExportFileRegistry,
+};
+
+fn data_dir(app: &AppHandle) -> PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| std::env::temp_dir().join("slscreen"))
+}
+
+fn presets_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("presets.json")
+}
+
+fn projects_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("projects.json")
+}
+
+fn teleprompter_path(app: &AppHandle) -> PathBuf {
+    data_dir(app).join("teleprompter.json")
+}
+
+#[tauri::command]
+fn get_capture_inventory() -> CaptureInventory {
+    list_capture_inventory()
+}
+
+#[tauri::command]
+fn start_recording(
+    app: AppHandle,
+    recorder: State<'_, RecorderManager>,
+    request: StartRecordingRequest,
+) -> Result<(), String> {
+    recorder.start(&app, &data_dir(&app), request)
+}
+
+#[tauri::command]
+fn pause_recording(recorder: State<'_, RecorderManager>) -> Result<(), String> {
+    recorder.set_paused(true)
+}
+
+#[tauri::command]
+fn resume_recording(recorder: State<'_, RecorderManager>) -> Result<(), String> {
+    recorder.set_paused(false)
+}
+
+#[tauri::command]
+fn stop_recording(
+    app: AppHandle,
+    recorder: State<'_, RecorderManager>,
+) -> Result<StudioProject, String> {
+    recorder.stop(&app, &projects_path(&app))
+}
+
+#[tauri::command]
+fn is_recording(recorder: State<'_, RecorderManager>) -> bool {
+    recorder.is_recording()
+}
+
+#[tauri::command]
+fn list_projects(app: AppHandle) -> Vec<StudioProject> {
+    load_projects(&projects_path(&app))
+}
+
+#[tauri::command]
+fn save_project(app: AppHandle, project: StudioProject) -> Result<StudioProject, String> {
+    upsert_project(&projects_path(&app), project)
+}
+
+#[tauri::command]
+fn remove_project(app: AppHandle, id: String) -> Result<bool, String> {
+    delete_project(&projects_path(&app), &id)
+}
+
+#[tauri::command]
+fn import_video_project(
+    app: AppHandle,
+    video_path: String,
+    duration_ms: Option<u64>,
+    width: Option<u32>,
+    height: Option<u32>,
+) -> Result<StudioProject, String> {
+    let p = PathBuf::from(&video_path);
+    let title = p
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "Imported Video".to_string());
+    let project = StudioProject::new(
+        title,
+        video_path,
+        None,
+        None,
+        duration_ms.unwrap_or(10_000),
+        width.unwrap_or(1920),
+        height.unwrap_or(1080),
+        Vec::new(),
+        Vec::new(),
+    );
+    upsert_project(&projects_path(&app), project)
+}
+
+#[tauri::command]
+fn regenerate_auto_zoom(project: StudioProject) -> StudioProject {
+    let mut updated = project;
+    updated.zoom_regions =
+        generate_auto_zoom_regions(&updated.cursor_samples, updated.duration_ms);
+    updated
+}
+
+#[tauri::command]
+fn list_style_presets(app: AppHandle) -> Vec<StudioPreset> {
+    let mut all = built_in_presets();
+    all.extend(load_user_presets(&presets_path(&app)));
+    all
+}
+
+#[tauri::command]
+fn create_style_preset(
+    app: AppHandle,
+    name: String,
+    appearance: StyleAppearance,
+) -> Result<StudioPreset, String> {
+    create_user_preset(&presets_path(&app), &name, appearance)
+}
+
+#[tauri::command]
+fn delete_style_preset(app: AppHandle, id: String) -> Result<bool, String> {
+    delete_user_preset(&presets_path(&app), &id)
+}
+
+#[tauri::command]
+fn load_teleprompter(app: AppHandle) -> TeleprompterState {
+    load_teleprompter_state(&teleprompter_path(&app))
+}
+
+#[tauri::command]
+fn save_teleprompter(app: AppHandle, state: TeleprompterState) -> Result<(), String> {
+    save_teleprompter_state(&teleprompter_path(&app), &state)
+}
+
+#[tauri::command]
+fn toggle_teleprompter_window(app: AppHandle) -> Result<bool, String> {
+    toggle_teleprompter(&app)
+}
+
+#[tauri::command]
+fn set_capture_excluded(window: tauri::WebviewWindow, excluded: bool) -> Result<bool, String> {
+    set_window_capture_excluded(&window, excluded)
+}
+
+#[tauri::command]
+fn open_in_folder(path: String) -> Result<(), String> {
+    reveal_in_folder(&path)
+}
+
+#[tauri::command]
+fn export_begin(
+    registry: State<'_, ExportFileRegistry>,
+    output_path: String,
+) -> Result<String, String> {
+    registry.begin(&output_path)
+}
+
+#[tauri::command]
+fn export_chunk(
+    registry: State<'_, ExportFileRegistry>,
+    export_id: String,
+    chunk_base64: String,
+) -> Result<usize, String> {
+    registry.append_base64(&export_id, &chunk_base64)
+}
+
+#[tauri::command]
+fn export_finish(
+    registry: State<'_, ExportFileRegistry>,
+    export_id: String,
+) -> Result<String, String> {
+    registry.finish(&export_id)
+}
+
+#[tauri::command]
+fn export_abort(registry: State<'_, ExportFileRegistry>, export_id: String) {
+    registry.abort(&export_id);
+}
+
+#[tauri::command]
+fn get_app_info() -> serde_json::Value {
+    serde_json::json!({
+        "name": "SLScreen",
+        "version": env!("CARGO_PKG_VERSION"),
+        "engine": "Rust + Tauri v2 + Windows Graphics Capture",
+        "hasNativeWgc": env!("SLSCREEN_HAS_WGC_BIN") == "1",
+        "repository": "https://github.com/SalyyS1/SLScreen",
+        "license": "MIT"
+    })
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .manage(RecorderManager::default())
+        .manage(ExportFileRegistry::default())
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let show_item = MenuItem::with_id(app, "show", "Open SLScreen", true, None::<&str>)?;
+            let tele_item = MenuItem::with_id(
+                app,
+                "teleprompter",
+                "Toggle Teleprompter",
+                true,
+                None::<&str>,
+            )?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit SLScreen", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_item, &tele_item, &quit_item])?;
+
+            if let Some(icon) = app.default_window_icon().cloned() {
+                let _ = TrayIconBuilder::new()
+                    .icon(icon)
+                    .menu(&menu)
+                    .tooltip("SLScreen Studio")
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "show" => {
+                            if let Some(win) = app.get_webview_window("main") {
+                                let _ = win.unminimize();
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                        }
+                        "teleprompter" => {
+                            let _ = toggle_teleprompter(app);
+                        }
+                        "quit" => {
+                            app.exit(0);
+                        }
+                        _ => {}
+                    })
+                    .on_tray_icon_event(|tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            let app = tray.app_handle();
+                            if let Some(win) = app.get_webview_window("main") {
+                                let _ = win.unminimize();
+                                let _ = win.show();
+                                let _ = win.set_focus();
+                            }
+                        }
+                    })
+                    .build(app);
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_capture_inventory,
+            start_recording,
+            pause_recording,
+            resume_recording,
+            stop_recording,
+            is_recording,
+            list_projects,
+            save_project,
+            remove_project,
+            import_video_project,
+            regenerate_auto_zoom,
+            list_style_presets,
+            create_style_preset,
+            delete_style_preset,
+            load_teleprompter,
+            save_teleprompter,
+            toggle_teleprompter_window,
+            set_capture_excluded,
+            open_in_folder,
+            export_begin,
+            export_chunk,
+            export_finish,
+            export_abort,
+            get_app_info,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running SLScreen");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::window_ops::ExportFileRegistry;
+    use base64::Engine;
+    use std::fs;
+    use uuid::Uuid;
+
+    #[test]
+    fn export_registry_streams_chunks_to_disk() {
+        let dir = std::env::temp_dir().join(format!("slscreen-export-{}", Uuid::new_v4()));
+        let target = dir.join("out.mp4");
+        let reg = ExportFileRegistry::default();
+        let id = reg.begin(target.to_str().unwrap()).expect("begin");
+        let b64 = base64::engine::general_purpose::STANDARD.encode(b"SLScreen-MP4");
+        assert_eq!(reg.append_base64(&id, &b64).expect("chunk"), 12);
+        let saved = reg.finish(&id).expect("finish");
+        assert_eq!(fs::read(&saved).expect("read"), b"SLScreen-MP4");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

@@ -1,0 +1,117 @@
+name: CI & Windows Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-windows:
+    name: Build & Test SLScreen (Rust + Tauri v2 Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust workspace
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/slscreen-core
+            src-tauri
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify NSIS pre-install uninstaller hook
+        run: node scripts/generate-nsis-hooks.mjs --check
+
+      - name: Lint and typecheck frontend
+        run: |
+          pnpm run lint
+          pnpm exec tsc --noEmit
+
+      - name: Run frontend unit tests (Vitest)
+        run: pnpm test
+
+      - name: Build static Windows Graphics Capture helper & run C++ tests
+        run: node scripts/build-windows-wgc-helper.mjs
+
+      - name: Verify embedded wgc-capture.exe exists
+        shell: pwsh
+        run: |
+          $bin = "src-tauri\bin\wgc-capture.exe"
+          if (-not (Test-Path -LiteralPath $bin)) { throw "Missing $bin" }
+          Get-Item -LiteralPath $bin | ForEach-Object { Write-Host "Staged $($_.Name): $($_.Length) bytes" }
+
+      - name: Run Rust unit tests (slscreen-core and src-tauri)
+        run: |
+          cargo test --manifest-path crates/slscreen-core/Cargo.toml
+          cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Windows x64 NSIS installer and portable binary
+        run: pnpm tauri build --bundles nsis
+
+      - name: Stage release artifacts and SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = (Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Force -Path "release" | Out-Null
+          $nsis = Get-ChildItem -Path "src-tauri\target\release\bundle\nsis" -Filter "*x64-setup.exe" | Select-Object -First 1
+          if (-not $nsis) { throw "NSIS x64 installer not found" }
+          Copy-Item -LiteralPath $nsis.FullName -Destination "release\SLScreen_${ver}_x64-setup.exe"
+          Copy-Item -LiteralPath "src-tauri\target\release\slscreen.exe" -Destination "release\SLScreen-portable.exe"
+          $lines = Get-ChildItem -LiteralPath "release" -File | ForEach-Object {
+            '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          }
+          Set-Content -LiteralPath "release\SHA256SUMS.txt" -Value $lines -Encoding ascii
+          Get-ChildItem -LiteralPath "release" -File | ForEach-Object { '{0,10}  {1}' -f $_.Length, $_.Name }
+
+      - name: Upload Windows build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SLScreen-Windows-x64
+          path: |
+            release/SLScreen_*_x64-setup.exe
+            release/SLScreen-portable.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/SLScreen_*_x64-setup.exe
+            release/SLScreen-portable.exe
+            release/SHA256SUMS.txt
+          generate_release_notes: true

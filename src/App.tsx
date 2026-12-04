@@ -1,0 +1,293 @@
+import { Film, Globe, Moon, Sun, Video } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { CaptureView } from "./components/CaptureView";
+import { StudioEditorView } from "./components/StudioEditorView";
+import { TeleprompterWindow } from "./components/TeleprompterWindow";
+import { detectDefaultLocale, type Locale, STRINGS, type StringKey } from "./i18n/strings";
+import { BUILT_IN_STUDIO_PRESETS } from "./lib/presets";
+import {
+	createStylePreset,
+	deleteStylePreset,
+	getAppInfo,
+	getCaptureInventory,
+	listenRecordingStatus,
+	listProjects,
+	listStylePresets,
+	pauseRecording,
+	pickAndImportVideo,
+	regenerateAutoZoom,
+	removeProject,
+	resumeRecording,
+	saveProject,
+	startRecording,
+	stopRecording,
+	toggleTeleprompterWindow,
+} from "./lib/tauriBridge";
+import type {
+	AppInfo,
+	CaptureInventory,
+	StartRecordingRequest,
+	StudioPreset,
+	StudioProject,
+	StyleAppearance,
+} from "./types";
+
+export function App() {
+	const isTeleprompter = typeof window !== "undefined" && window.location.hash === "#teleprompter";
+
+	const [locale, setLocale] = useState<Locale>(detectDefaultLocale);
+	const [theme, setTheme] = useState<"light" | "dark">(() => {
+		try {
+			return localStorage.getItem("slscreen-theme") === "light" ? "light" : "dark";
+		} catch {
+			return "dark";
+		}
+	});
+	const [tab, setTab] = useState<"capture" | "editor">("capture");
+	const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
+	const [inventory, setInventory] = useState<CaptureInventory>({
+		displays: [],
+		windows: [],
+		microphones: [],
+	});
+	const [projects, setProjects] = useState<StudioProject[]>([]);
+	const [activeProject, setActiveProject] = useState<StudioProject | null>(null);
+	const [presets, setPresets] = useState<StudioPreset[]>([...BUILT_IN_STUDIO_PRESETS]);
+	const [recordingState, setRecordingState] = useState<
+		"idle" | "countdown" | "recording" | "paused"
+	>("idle");
+	const [countdownSec, setCountdownSec] = useState(3);
+	const [elapsedMs, setElapsedMs] = useState(0);
+	const [errorText, setErrorText] = useState<string | null>(null);
+
+	const t = useCallback((key: StringKey) => STRINGS[locale][key], [locale]);
+
+	useEffect(() => {
+		document.documentElement.setAttribute("data-theme", theme);
+		try {
+			localStorage.setItem("slscreen-theme", theme);
+		} catch {
+			// ignore
+		}
+	}, [theme]);
+
+	useEffect(() => {
+		try {
+			localStorage.setItem("slscreen-locale", locale);
+		} catch {
+			// ignore
+		}
+	}, [locale]);
+
+	const refreshAll = useCallback(async () => {
+		const [info, inv, projs, loadedPresets] = await Promise.all([
+			getAppInfo(),
+			getCaptureInventory(),
+			listProjects(),
+			listStylePresets(),
+		]);
+		setAppInfo(info);
+		setInventory(inv);
+		setProjects(projs);
+		setPresets(loadedPresets);
+	}, []);
+
+	useEffect(() => {
+		if (isTeleprompter) return;
+		void refreshAll();
+		let unlisten: (() => void) | null = null;
+		void listenRecordingStatus((ev) => {
+			if (ev.state === "recording") setRecordingState("recording");
+			else if (ev.state === "paused") setRecordingState("paused");
+			else if (ev.state === "stopped") setRecordingState("idle");
+			else if (ev.state === "warning" && ev.message) setErrorText(ev.message);
+		}).then((fn) => {
+			unlisten = fn;
+		});
+		return () => {
+			unlisten?.();
+		};
+	}, [isTeleprompter, refreshAll]);
+
+	useEffect(() => {
+		if (recordingState !== "recording") return;
+		const id = setInterval(() => setElapsedMs((prev) => prev + 250), 250);
+		return () => clearInterval(id);
+	}, [recordingState]);
+
+	if (isTeleprompter) {
+		return <TeleprompterWindow t={t} />;
+	}
+
+	const handleStartRecording = async (req: StartRecordingRequest, countdown: boolean) => {
+		setErrorText(null);
+		setElapsedMs(0);
+		if (countdown) {
+			setRecordingState("countdown");
+			for (let sec = 3; sec >= 1; sec--) {
+				setCountdownSec(sec);
+				await new Promise((r) => setTimeout(r, 900));
+			}
+		}
+		try {
+			await startRecording(req);
+			setRecordingState("recording");
+		} catch (err) {
+			setRecordingState("idle");
+			setErrorText(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleStopRecording = async () => {
+		try {
+			const project = await stopRecording();
+			setRecordingState("idle");
+			setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
+			setActiveProject(project);
+			setTab("editor");
+		} catch (err) {
+			setRecordingState("idle");
+			setErrorText(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleUpdateProject = (next: StudioProject) => {
+		setActiveProject(next);
+		setProjects((prev) => prev.map((p) => (p.id === next.id ? next : p)));
+		void saveProject(next);
+	};
+
+	const handleImportVideo = async () => {
+		setErrorText(null);
+		try {
+			const imported = await pickAndImportVideo();
+			if (imported) {
+				setProjects((prev) => [imported, ...prev]);
+				setActiveProject(imported);
+				setTab("editor");
+			}
+		} catch (err) {
+			setErrorText(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleAutoZoom = async () => {
+		if (!activeProject) return;
+		const next = await regenerateAutoZoom(activeProject);
+		handleUpdateProject(next);
+	};
+
+	const handleCreatePreset = async (name: string, appearance: StyleAppearance) => {
+		const created = await createStylePreset(name, appearance);
+		setPresets((prev) => [...prev, created]);
+	};
+
+	const handleDeletePreset = async (id: string) => {
+		await deleteStylePreset(id);
+		setPresets((prev) => prev.filter((p) => p.id !== id));
+	};
+
+	return (
+		<div className="app-shell">
+			<header className="topbar">
+				<div className="brand-group">
+					<img className="brand-icon" src="/openscreen.png" alt="SLScreen" />
+					<span className="brand-title">SLScreen</span>
+					<span className="badge-pill">
+						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.0.0"}`}
+					</span>
+					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>
+				</div>
+
+				<div className="nav-tabs" role="tablist">
+					<button
+						type="button"
+						role="tab"
+						aria-selected={tab === "capture"}
+						className={`nav-tab${tab === "capture" ? " active" : ""}`}
+						onClick={() => setTab("capture")}
+					>
+						<Video size={14} />
+						{t("tabCapture")}
+					</button>
+					<button
+						type="button"
+						role="tab"
+						aria-selected={tab === "editor"}
+						className={`nav-tab${tab === "editor" ? " active" : ""}`}
+						disabled={!activeProject}
+						onClick={() => setTab("editor")}
+					>
+						<Film size={14} />
+						{t("tabEditor")}
+					</button>
+				</div>
+
+				<div className="topbar-actions">
+					<button
+						type="button"
+						className="btn btn-sm"
+						onClick={() => setLocale((l) => (l === "vi" ? "en" : "vi"))}
+						title="Language"
+					>
+						<Globe size={14} />
+						{locale.toUpperCase()}
+					</button>
+					<button
+						type="button"
+						className="btn btn-sm"
+						onClick={() => setTheme((cur) => (cur === "dark" ? "light" : "dark"))}
+						title={theme === "dark" ? t("themeLight") : t("themeDark")}
+					>
+						{theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+					</button>
+				</div>
+			</header>
+
+			{tab === "editor" && activeProject ? (
+				<StudioEditorView
+					t={t}
+					project={activeProject}
+					presets={presets}
+					onChangeProject={handleUpdateProject}
+					onAutoZoom={() => void handleAutoZoom()}
+					onCreatePreset={handleCreatePreset}
+					onDeletePreset={handleDeletePreset}
+					onBackToCapture={() => setTab("capture")}
+				/>
+			) : (
+				<CaptureView
+					t={t}
+					inventory={inventory}
+					projects={projects}
+					recordingState={recordingState}
+					countdownSec={countdownSec}
+					elapsedMs={elapsedMs}
+					errorText={errorText}
+					onRefreshSources={() => void refreshAll()}
+					onStartRecording={(req, cd) => void handleStartRecording(req, cd)}
+					onPauseRecording={() => {
+						void pauseRecording();
+						setRecordingState("paused");
+					}}
+					onResumeRecording={() => {
+						void resumeRecording();
+						setRecordingState("recording");
+					}}
+					onStopRecording={() => void handleStopRecording()}
+					onOpenProject={(p) => {
+						setActiveProject(p);
+						setTab("editor");
+					}}
+					onDeleteProject={(id) => {
+						void removeProject(id);
+						setProjects((prev) => prev.filter((p) => p.id !== id));
+						if (activeProject?.id === id) setActiveProject(null);
+					}}
+					onImportVideo={() => void handleImportVideo()}
+					onToggleTeleprompter={() => void toggleTeleprompterWindow()}
+				/>
+			)}
+		</div>
+	);
+}
