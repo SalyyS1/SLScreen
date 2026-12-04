@@ -63,7 +63,7 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.1.0",
+			version: "2.1.1",
 			engine: "Rust + Tauri v2 + Windows Graphics Capture",
 			hasNativeWgc: true,
 			repository: "https://github.com/SalyyS1/SLScreen",
@@ -138,7 +138,18 @@ export async function stopRecording(): Promise<StudioProject> {
 }
 
 export async function listProjects(): Promise<StudioProject[]> {
-	if (!isTauriRuntime()) return [];
+	if (!isTauriRuntime()) {
+		try {
+			const raw = localStorage.getItem("slscreen-web-projects");
+			if (raw) {
+				const parsed = JSON.parse(raw) as StudioProject[];
+				return parsed.map(normalizeProject);
+			}
+		} catch {
+			// ignore storage errors
+		}
+		return [];
+	}
 	const rows = await invoke<StudioProject[]>("list_projects");
 	return rows.map(normalizeProject);
 }

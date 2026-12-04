@@ -47,28 +47,58 @@ export interface ZoomState {
 	scale: number;
 	focusX: number;
 	focusY: number;
+	weight: number;
 }
 
 export function evaluateZoomAt(regions: readonly ZoomRegion[], timeMs: number): ZoomState {
-	const transitionMs = 320;
-	for (const r of regions) {
+	if (regions.length === 0) {
+		return { scale: 1, focusX: 0.5, focusY: 0.5, weight: 0 };
+	}
+
+	const sorted = regions.length <= 1 ? regions : [...regions].sort((a, b) => a.startMs - b.startMs);
+	const transitionMs = 360;
+	const bridgeGapMs = 500;
+
+	for (let i = 0; i < sorted.length; i++) {
+		const r = sorted[i];
+		const prev = i > 0 ? sorted[i - 1] : null;
+		const next = i + 1 < sorted.length ? sorted[i + 1] : null;
+		const hasPrevBridge =
+			prev !== null && r.startMs >= prev.endMs && r.startMs - prev.endMs <= bridgeGapMs;
+		const hasNextBridge =
+			next !== null && next.startMs >= r.endMs && next.startMs - r.endMs <= bridgeGapMs;
+
+		// Smooth camera glide inside short bridge gap between consecutive zoom regions
+		if (prev && timeMs > prev.endMs && timeMs < r.startMs && hasPrevBridge) {
+			const gap = Math.max(1, r.startMs - prev.endMs);
+			const k = easeInOutCubic((timeMs - prev.endMs) / gap);
+			return {
+				scale: prev.zoom + (r.zoom - prev.zoom) * k,
+				focusX: prev.focusX + (r.focusX - prev.focusX) * k,
+				focusY: prev.focusY + (r.focusY - prev.focusY) * k,
+				weight: 1,
+			};
+		}
+
 		if (timeMs >= r.startMs && timeMs <= r.endMs) {
 			const span = Math.max(1, r.endMs - r.startMs);
 			const edge = Math.min(transitionMs, span * 0.35);
 			let weight = 1;
-			if (timeMs - r.startMs < edge) {
+			if (!hasPrevBridge && timeMs - r.startMs < edge) {
 				weight = easeInOutCubic((timeMs - r.startMs) / edge);
-			} else if (r.endMs - timeMs < edge) {
+			} else if (!hasNextBridge && r.endMs - timeMs < edge) {
 				weight = easeInOutCubic((r.endMs - timeMs) / edge);
 			}
 			return {
 				scale: 1 + (Math.max(1, r.zoom) - 1) * weight,
 				focusX: r.focusX,
 				focusY: r.focusY,
+				weight,
 			};
 		}
 	}
-	return { scale: 1, focusX: 0.5, focusY: 0.5 };
+
+	return { scale: 1, focusX: 0.5, focusY: 0.5, weight: 0 };
 }
 
 export function evaluateSpeedAt(regions: readonly SpeedRegion[], timeMs: number): number {
@@ -217,6 +247,33 @@ export function sampleCursorAt(
 	};
 }
 
+export function sampleSmoothedCursorAt(
+	samples: readonly CursorSample[],
+	timeMs: number,
+	windowMs = 520,
+): { normX: number; normY: number } | null {
+	if (samples.length === 0) return null;
+	const taps = 9;
+	const start = Math.max(0, timeMs - windowMs);
+	const end = timeMs + 120;
+	const span = Math.max(1, end - start);
+	let sumW = 0;
+	let sumX = 0;
+	let sumY = 0;
+	for (let i = 0; i < taps; i++) {
+		const t = start + (span * i) / (taps - 1);
+		const s = sampleCursorAt(samples, t);
+		if (!s) continue;
+		const dist = Math.abs(t - timeMs) / (windowMs + 140);
+		const w = Math.max(0.12, 1 - dist);
+		sumW += w;
+		sumX += s.normX * w;
+		sumY += s.normY * w;
+	}
+	if (sumW <= 0) return null;
+	return { normX: sumX / sumW, normY: sumY / sumW };
+}
+
 function findRecentClickRipple(
 	samples: readonly CursorSample[],
 	timeMs: number,
@@ -284,43 +341,46 @@ function drawPrivacyBlurBox(
 	scaleFactor: number,
 ): void {
 	ctx.save();
-	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(8 * scaleFactor));
+	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(9 * scaleFactor));
+	ctx.fillStyle = "rgba(10, 24, 36, 0.97)";
+	ctx.fill();
 	ctx.clip();
 
-	// Mosaic frosted blocks so credentials underneath are completely unreadable
-	const block = Math.max(8, Math.round(12 * scaleFactor));
+	// Subtle frosted tile pattern so obscured credentials are completely unreadable
+	const block = Math.max(10, Math.round(14 * scaleFactor));
 	const cols = Math.ceil(rw / block);
 	const rows = Math.ceil(rh / block);
 	for (let r = 0; r < rows; r++) {
 		for (let c = 0; c < cols; c++) {
-			const shade = (r * 7 + c * 13) % 4;
-			const tones = [
-				"rgba(12, 28, 42, 0.94)",
-				"rgba(18, 41, 59, 0.95)",
-				"rgba(14, 34, 50, 0.93)",
-				"rgba(24, 52, 74, 0.94)",
-			];
-			ctx.fillStyle = tones[shade];
-			ctx.fillRect(rx + c * block, ry + r * block, block + 1, block + 1);
+			if ((r + c) % 2 === 0) {
+				ctx.fillStyle = "rgba(56, 189, 248, 0.06)";
+				ctx.fillRect(rx + c * block, ry + r * block, block, block);
+			}
 		}
 	}
 	ctx.restore();
 
 	ctx.save();
-	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(8 * scaleFactor));
-	ctx.strokeStyle = "rgba(34, 211, 238, 0.55)";
-	ctx.lineWidth = Math.max(1.5, 1.8 * scaleFactor);
-	ctx.setLineDash([Math.round(6 * scaleFactor), Math.round(4 * scaleFactor)]);
+	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(9 * scaleFactor));
+	ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+	ctx.lineWidth = Math.max(1.4, 1.6 * scaleFactor);
 	ctx.stroke();
-	ctx.setLineDash([]);
 
 	if (label.trim()) {
-		const fontSize = Math.max(10, Math.round(12 * scaleFactor));
+		const fontSize = Math.max(10, Math.round(11.5 * scaleFactor));
 		ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
-		ctx.fillStyle = "rgba(224, 247, 255, 0.9)";
+		const textW = ctx.measureText(label.trim()).width;
+		const pillW = Math.min(rw - 12, textW + Math.round(18 * scaleFactor));
+		const pillH = Math.min(rh - 6, Math.round(22 * scaleFactor));
+		const px = rx + (rw - pillW) / 2;
+		const py = ry + (rh - pillH) / 2;
+		roundedRectPath(ctx, px, py, pillW, pillH, Math.round(99 * scaleFactor));
+		ctx.fillStyle = "rgba(15, 39, 58, 0.92)";
+		ctx.fill();
+		ctx.fillStyle = "#e0f7ff";
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
-		ctx.fillText(label.trim(), rx + rw / 2, ry + rh / 2, Math.max(20, rw - 12));
+		ctx.fillText(label.trim(), rx + rw / 2, ry + rh / 2 + 0.5, Math.max(20, pillW - 10));
 	}
 	ctx.restore();
 }
@@ -336,29 +396,67 @@ function drawCalloutBox(
 ): void {
 	ctx.save();
 	roundedRectPath(ctx, rx, ry, rw, rh, Math.round(10 * scaleFactor));
-	ctx.fillStyle = "rgba(34, 211, 238, 0.1)";
+	ctx.fillStyle = "rgba(34, 211, 238, 0.09)";
 	ctx.fill();
 	ctx.strokeStyle = "#22d3ee";
-	ctx.lineWidth = Math.max(2, 2.5 * scaleFactor);
+	ctx.lineWidth = Math.max(2, 2.4 * scaleFactor);
 	ctx.stroke();
 
 	if (label.trim()) {
 		const fontSize = Math.max(11, Math.round(13 * scaleFactor));
 		ctx.font = `700 ${fontSize}px system-ui, sans-serif`;
 		const textW = ctx.measureText(label.trim()).width;
-		const padX = Math.round(10 * scaleFactor);
-		const tagH = Math.round(24 * scaleFactor);
+		const padX = Math.round(11 * scaleFactor);
+		const tagH = Math.round(25 * scaleFactor);
 		const tagW = textW + padX * 2;
 		const tagX = rx;
 		const tagY = Math.max(4, ry - tagH - Math.round(6 * scaleFactor));
-		roundedRectPath(ctx, tagX, tagY, tagW, tagH, Math.round(6 * scaleFactor));
+		roundedRectPath(ctx, tagX, tagY, tagW, tagH, Math.round(7 * scaleFactor));
 		ctx.fillStyle = "#0891b2";
 		ctx.fill();
 		ctx.fillStyle = "#ffffff";
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
-		ctx.fillText(label.trim(), tagX + padX, tagY + tagH / 2);
+		ctx.fillText(label.trim(), tagX + padX, tagY + tagH / 2 + 0.5);
 	}
+	ctx.restore();
+}
+
+function drawStudioPointer(
+	ctx: CanvasRenderingContext2D,
+	cx: number,
+	cy: number,
+	clicked: boolean,
+	cursorScale: number,
+	scaleFactor: number,
+): void {
+	const s = Math.max(0.6, cursorScale || 1) * scaleFactor * (clicked ? 0.88 : 1.0);
+	ctx.save();
+	ctx.translate(cx, cy);
+	ctx.scale(s, s);
+
+	ctx.shadowColor = "rgba(2, 8, 16, 0.5)";
+	ctx.shadowBlur = 7;
+	ctx.shadowOffsetX = 1.5;
+	ctx.shadowOffsetY = 3;
+
+	ctx.beginPath();
+	ctx.moveTo(0, 0);
+	ctx.lineTo(0, 21.5);
+	ctx.lineTo(5.2, 16.8);
+	ctx.lineTo(8.8, 24.4);
+	ctx.lineTo(12.2, 22.8);
+	ctx.lineTo(8.6, 15.2);
+	ctx.lineTo(15.4, 15.2);
+	ctx.closePath();
+
+	ctx.fillStyle = "#0f172a";
+	ctx.fill();
+	ctx.shadowColor = "transparent";
+	ctx.lineWidth = 2.0;
+	ctx.lineJoin = "round";
+	ctx.strokeStyle = "#ffffff";
+	ctx.stroke();
 	ctx.restore();
 }
 
@@ -405,9 +503,9 @@ function drawKeystrokeHud(
 	}
 
 	roundedRectPath(ctx, pillX, pillY, totalW, pillH, Math.round(12 * scaleFactor));
-	ctx.fillStyle = "rgba(7, 19, 28, 0.88)";
+	ctx.fillStyle = "rgba(7, 19, 28, 0.9)";
 	ctx.fill();
-	ctx.strokeStyle = "rgba(34, 211, 238, 0.45)";
+	ctx.strokeStyle = "rgba(34, 211, 238, 0.5)";
 	ctx.lineWidth = Math.max(1, 1.4 * scaleFactor);
 	ctx.stroke();
 
@@ -421,7 +519,7 @@ function drawKeystrokeHud(
 		roundedRectPath(ctx, curX, capY, w, capH, Math.round(7 * scaleFactor));
 		ctx.fillStyle = "#122b3e";
 		ctx.fill();
-		ctx.strokeStyle = "rgba(103, 232, 249, 0.45)";
+		ctx.strokeStyle = "rgba(103, 232, 249, 0.5)";
 		ctx.lineWidth = Math.max(1, scaleFactor);
 		ctx.stroke();
 
@@ -431,6 +529,31 @@ function drawKeystrokeHud(
 	}
 
 	ctx.restore();
+}
+
+export function computePortraitFollowViewport(
+	aspectRatio: AspectRatioId,
+	srcW: number,
+	srcH: number,
+	availW: number,
+	availH: number,
+): { drawW: number; drawH: number; baseScale: number; isPortraitFollow: boolean } {
+	const safeSrcW = Math.max(1, srcW);
+	const safeSrcH = Math.max(1, srcH);
+	const fitScale = Math.min(availW / safeSrcW, availH / safeSrcH);
+	const isPortraitFollow = aspectRatio === "9:16" && safeSrcW > safeSrcH * 1.15;
+	if (!isPortraitFollow) {
+		return {
+			drawW: Math.round(safeSrcW * fitScale),
+			drawH: Math.round(safeSrcH * fitScale),
+			baseScale: fitScale,
+			isPortraitFollow: false,
+		};
+	}
+	const drawW = Math.max(20, availW);
+	const drawH = Math.min(availH, Math.round(availW * 1.14));
+	const baseScale = Math.max(drawW / safeSrcW, drawH / safeSrcH);
+	return { drawW, drawH, baseScale, isPortraitFollow: true };
 }
 
 export function renderStudioFrame(
@@ -447,18 +570,20 @@ export function renderStudioFrame(
 	ctx.save();
 	fillWallpaper(ctx, appearance.wallpaper, canvasWidth, canvasHeight);
 
-	const scaleFactor = canvasHeight / 720;
+	const shortSide = Math.min(canvasWidth, canvasHeight);
+	const scaleFactor = shortSide / 720;
 	const pad = Math.round(appearance.padding * scaleFactor);
-	const chromeHeight = appearance.frame === "none" ? 0 : Math.round(32 * scaleFactor);
+	const chromeHeight = appearance.frame === "none" ? 0 : Math.round(30 * scaleFactor);
 	const radius = Math.round(appearance.borderRadius * scaleFactor);
 
 	const availW = Math.max(20, canvasWidth - pad * 2);
 	const availH = Math.max(20, canvasHeight - pad * 2 - chromeHeight);
 	const srcW = Math.max(1, sourceWidth);
 	const srcH = Math.max(1, sourceHeight);
-	const fitScale = Math.min(availW / srcW, availH / srcH);
-	const drawW = Math.round(srcW * fitScale);
-	const drawH = Math.round(srcH * fitScale);
+
+	const vp = computePortraitFollowViewport(appearance.aspectRatio, srcW, srcH, availW, availH);
+	const drawW = vp.drawW;
+	const drawH = vp.drawH;
 
 	const boxW = drawW;
 	const boxH = drawH + chromeHeight;
@@ -497,9 +622,9 @@ export function renderStudioFrame(
 			);
 		} else {
 			const dotY = boxY + chromeHeight / 2;
-			const dotR = Math.max(3, Math.round(5.2 * scaleFactor));
+			const dotR = Math.max(3, Math.round(5.0 * scaleFactor));
 			const startX = boxX + Math.round(16 * scaleFactor);
-			const gap = Math.round(16 * scaleFactor);
+			const gap = Math.round(15 * scaleFactor);
 			const colors = ["#ff5f57", "#febc2e", "#28c840"];
 			for (let i = 0; i < 3; i++) {
 				ctx.beginPath();
@@ -510,7 +635,7 @@ export function renderStudioFrame(
 		}
 	}
 
-	// Video viewport with spring zoom
+	// Video viewport with spring zoom and smooth cursor follow-pan
 	const vidX = boxX;
 	const vidY = boxY + chromeHeight;
 	ctx.save();
@@ -519,10 +644,18 @@ export function renderStudioFrame(
 	ctx.clip();
 
 	const zoom = evaluateZoomAt(project.zoomRegions, timeMs);
-	const zoomedW = drawW * zoom.scale;
-	const zoomedH = drawH * zoom.scale;
-	const offsetX = vidX + drawW * 0.5 - zoomedW * zoom.focusX;
-	const offsetY = vidY + drawH * 0.5 - zoomedH * zoom.focusY;
+	const smoothCur = sampleSmoothedCursorAt(project.cursorSamples, timeMs);
+	const portraitZoomScale = vp.isPortraitFollow ? 1 + (zoom.scale - 1) * 0.45 : zoom.scale;
+	const zoomedW = srcW * vp.baseScale * portraitZoomScale;
+	const zoomedH = srcH * vp.baseScale * portraitZoomScale;
+
+	const baseFocusX = vp.isPortraitFollow ? (smoothCur?.normX ?? 0.5) : 0.5;
+	const baseFocusY = vp.isPortraitFollow ? (smoothCur?.normY ?? 0.5) : 0.5;
+	const panX = baseFocusX + (zoom.focusX - baseFocusX) * zoom.weight;
+	const panY = baseFocusY + (zoom.focusY - baseFocusY) * zoom.weight;
+
+	const offsetX = vidX + drawW * 0.5 - zoomedW * panX;
+	const offsetY = vidY + drawH * 0.5 - zoomedH * panY;
 	const clampedX = Math.min(vidX, Math.max(vidX + drawW - zoomedW, offsetX));
 	const clampedY = Math.min(vidY, Math.max(vidY + drawH - zoomedH, offsetY));
 
@@ -554,8 +687,8 @@ export function renderStudioFrame(
 	if (spot > 0.01) {
 		const sx = activeCursor ? clampedX + activeCursor.normX * zoomedW : vidX + drawW * 0.5;
 		const sy = activeCursor ? clampedY + activeCursor.normY * zoomedH : vidY + drawH * 0.5;
-		const innerR = Math.round(95 * scaleFactor);
-		const outerR = Math.round(Math.max(drawW, drawH) * 0.48);
+		const innerR = Math.round(105 * scaleFactor);
+		const outerR = Math.round(Math.max(drawW, drawH) * 0.52);
 		const grad = ctx.createRadialGradient(sx, sy, innerR, sx, sy, outerR);
 		grad.addColorStop(0, "rgba(4, 12, 20, 0)");
 		grad.addColorStop(1, `rgba(4, 12, 20, ${spot.toFixed(3)})`);
@@ -566,7 +699,7 @@ export function renderStudioFrame(
 	// 120Hz tapered cursor comet trail
 	if (appearance.cursorTrail && project.cursorSamples.length > 1) {
 		const trailSteps = 8;
-		const trailSpanMs = 180;
+		const trailSpanMs = 170;
 		const pts: Array<{ x: number; y: number }> = [];
 		for (let i = trailSteps; i >= 0; i--) {
 			const sample = sampleCursorAt(
@@ -581,12 +714,12 @@ export function renderStudioFrame(
 			}
 		}
 		for (let i = 1; i < pts.length; i++) {
-			const alpha = (i / pts.length) * 0.55;
+			const alpha = (i / pts.length) * 0.45;
 			ctx.beginPath();
 			ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
 			ctx.lineTo(pts[i].x, pts[i].y);
 			ctx.strokeStyle = `rgba(34, 211, 238, ${alpha.toFixed(3)})`;
-			ctx.lineWidth = Math.max(2, (i / pts.length) * 8 * scaleFactor);
+			ctx.lineWidth = Math.max(2, (i / pts.length) * 7.5 * scaleFactor);
 			ctx.lineCap = "round";
 			ctx.stroke();
 		}
@@ -621,12 +754,19 @@ export function renderStudioFrame(
 		}
 	}
 
+	// Crisp high-DPI vector Studio Pointer cursor
+	if (activeCursor) {
+		const cx = clampedX + activeCursor.normX * zoomedW;
+		const cy = clampedY + activeCursor.normY * zoomedH;
+		drawStudioPointer(ctx, cx, cy, activeCursor.clicked, appearance.cursorScale, scaleFactor);
+	}
+
 	ctx.restore();
 
 	// Crisp subtle glass border around frame
 	roundedRectPath(ctx, boxX, boxY, boxW, boxH, radius);
 	ctx.lineWidth = Math.max(1, Math.round(1.2 * scaleFactor));
-	ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+	ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
 	ctx.stroke();
 	ctx.restore();
 
@@ -646,22 +786,28 @@ export function renderStudioFrame(
 		}
 	}
 
-	// Timed caption pill
+	// Auto-fitted timed caption pill
 	const caption = evaluateCaptionAt(project.captions, timeMs);
 	if (caption) {
-		const fontSize = Math.round(22 * scaleFactor);
+		let fontSize = Math.round((vp.isPortraitFollow ? 19 : 21) * scaleFactor);
 		ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+		const maxTextW = canvasWidth * 0.82;
+		const measuredW = ctx.measureText(caption).width;
+		if (measuredW > maxTextW) {
+			fontSize = Math.max(12, Math.floor((fontSize * maxTextW) / measuredW));
+			ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
+		}
 		const metrics = ctx.measureText(caption);
-		const pillPadX = Math.round(20 * scaleFactor);
-		const pillH = Math.round(42 * scaleFactor);
+		const pillPadX = Math.round(18 * scaleFactor);
+		const pillH = Math.round(40 * scaleFactor);
 		const pillW = Math.min(
-			canvasWidth - Math.round(40 * scaleFactor),
+			canvasWidth - Math.round(36 * scaleFactor),
 			metrics.width + pillPadX * 2,
 		);
 		const pillX = Math.round((canvasWidth - pillW) / 2);
-		const pillY = canvasHeight - pillH - Math.round(26 * scaleFactor);
+		const pillY = canvasHeight - pillH - Math.round(24 * scaleFactor);
 		roundedRectPath(ctx, pillX, pillY, pillW, pillH, Math.round(12 * scaleFactor));
-		ctx.fillStyle = "rgba(7, 19, 28, 0.86)";
+		ctx.fillStyle = "rgba(7, 19, 28, 0.88)";
 		ctx.fill();
 		ctx.strokeStyle = "rgba(34, 211, 238, 0.45)";
 		ctx.lineWidth = Math.max(1, Math.round(1.5 * scaleFactor));

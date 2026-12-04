@@ -8,202 +8,181 @@ function drawWorkspaceFrame(
 	h: number,
 	progress: number,
 ): void {
-	// Clean dark Crystal IDE workspace backdrop
 	const bg = ctx.createLinearGradient(0, 0, w, h);
-	bg.addColorStop(0, "#08141f");
-	bg.addColorStop(1, "#0d2233");
+	bg.addColorStop(0, "#07131e");
+	bg.addColorStop(1, "#0d2236");
 	ctx.fillStyle = bg;
 	ctx.fillRect(0, 0, w, h);
 
-	// Top IDE chrome
-	ctx.fillStyle = "#0a1a28";
-	ctx.fillRect(0, 0, w, 46);
-	ctx.fillStyle = "#193549";
-	ctx.fillRect(0, 45, w, 1);
+	// Left Rem Aqua rail (SLClean v0.71 style)
+	const railW = 286;
+	ctx.fillStyle = "#0a1928";
+	ctx.fillRect(0, 0, railW, h);
+	ctx.fillStyle = "#19364d";
+	ctx.fillRect(railW - 1, 0, 1, h);
 
-	const dots = ["#ff5f57", "#febc2e", "#28c840"];
-	for (let i = 0; i < 3; i++) {
-		ctx.beginPath();
-		ctx.arc(24 + i * 18, 23, 5.5, 0, Math.PI * 2);
-		ctx.fillStyle = dots[i];
-		ctx.fill();
-	}
+	ctx.fillStyle = "#e6f6ff";
+	ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
+	ctx.fillText("SLClean", 28, 46);
+	ctx.fillStyle = "#38bdf8";
+	ctx.font = "600 12px monospace";
+	ctx.fillText("v0.71.0", 122, 46);
+	ctx.fillStyle = "#7fa5ba";
+	ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+	ctx.fillText("Rust + Tauri 2 Disk & AI Cleaner", 28, 70);
 
-	ctx.fillStyle = "#9ec5d8";
-	ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-	ctx.fillText("SLScreen Studio Workspace - src/publisher.rs", 96, 28);
-
-	// Top-right action button
-	const btnPulse = progress > 0.52 && progress < 0.72;
-	ctx.fillStyle = btnPulse ? "#22d3ee" : "#0891b2";
+	// Drives card
+	ctx.fillStyle = "#102436";
 	ctx.beginPath();
-	ctx.roundRect(w - 196, 10, 174, 26, 7);
+	ctx.roundRect(22, 96, railW - 44, 118, 12);
 	ctx.fill();
-	ctx.fillStyle = btnPulse ? "#04212e" : "#ffffff";
-	ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
-	ctx.fillText("Deploy Release v2.1", w - 172, 27);
+	ctx.fillStyle = "#cde8f4";
+	ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+	ctx.fillText("C: Windows   5.5 GB free", 36, 126);
+	ctx.fillStyle = "#19354a";
+	ctx.beginPath();
+	ctx.roundRect(36, 136, railW - 72, 8, 4);
+	ctx.fill();
+	ctx.fillStyle = "#f43f5e";
+	ctx.beginPath();
+	ctx.roundRect(36, 136, (railW - 72) * 0.91, 8, 4);
+	ctx.fill();
 
-	// Left sidebar explorer
-	ctx.fillStyle = "#0a1926";
-	ctx.fillRect(0, 46, 224, h - 46);
-	ctx.fillStyle = "#193549";
-	ctx.fillRect(223, 46, 1, h - 46);
+	ctx.fillStyle = "#cde8f4";
+	ctx.fillText("D: Data      2.1 GB free", 36, 174);
+	ctx.fillStyle = "#19354a";
+	ctx.beginPath();
+	ctx.roundRect(36, 184, railW - 72, 8, 4);
+	ctx.fill();
+	ctx.fillStyle = "#38bdf8";
+	ctx.beginPath();
+	ctx.roundRect(36, 184, (railW - 72) * (0.86 - progress * 0.14), 8, 4);
+	ctx.fill();
 
-	ctx.fillStyle = "#6fa0b8";
+	// RAM meter card
+	ctx.fillStyle = "#102436";
+	ctx.beginPath();
+	ctx.roundRect(22, 232, railW - 44, 96, 12);
+	ctx.fill();
+	const ramFreed = progress > 0.55;
+	ctx.fillStyle = "#7fa5ba";
 	ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
-	ctx.fillText("WORKSPACE FILES", 18, 76);
+	ctx.fillText("RAM OPTIMIZER", 36, 258);
+	ctx.fillStyle = ramFreed ? "#34d399" : "#38bdf8";
+	ctx.font = "700 20px monospace";
+	ctx.fillText(ramFreed ? "55.6%" : "67.5%", 180, 260);
+	ctx.fillStyle = "#cde8f4";
+	ctx.font = "500 13px monospace";
+	ctx.fillText(ramFreed ? "8.9 / 16.0 GB (-1.9 GB)" : "10.8 / 16.0 GB", 36, 304);
 
-	const files = [
-		"crates/slscreen-core/publish.rs",
-		"src-tauri/src/recorder.rs",
-		"src-tauri/src/publisher.rs",
-		"src/lib/compositor.ts",
-		"src/components/QuickPublish.tsx",
-		".env.production",
-	];
-	files.forEach((f, idx) => {
-		const y = 96 + idx * 32;
-		if (idx === 0 || (progress > 0.35 && idx === 5)) {
-			ctx.fillStyle = "rgba(34, 211, 238, 0.14)";
-			ctx.beginPath();
-			ctx.roundRect(10, y - 16, 204, 26, 6);
-			ctx.fill();
-		}
-		ctx.fillStyle = idx === 5 ? "#fbbf24" : "#cde8f4";
-		ctx.font = "500 12px monospace";
-		ctx.fillText(f.slice(0, 26), 18, y);
+	// Selected tally card
+	ctx.fillStyle = "#102436";
+	ctx.beginPath();
+	ctx.roundRect(22, 346, railW - 44, 114, 12);
+	ctx.fill();
+	ctx.fillStyle = "#7fa5ba";
+	ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+	ctx.fillText("SELECTED TO CLEAN", 36, 374);
+	ctx.fillStyle = "#22d3ee";
+	ctx.font = "700 32px monospace";
+	ctx.fillText(progress > 0.25 ? "14.98 GB" : "3.08 GB", 36, 418);
+	ctx.fillStyle = "#7fa5ba";
+	ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
+	ctx.fillText("Zero auto-delete - 100% local", 36, 444);
+
+	// Main board header
+	const mainX = railW + 34;
+	const mainW = w - mainX - 34;
+	const tabs = ["Clean", "Apps", "Leftovers", "Large Files", "Optimize", "AI Sessions"];
+	tabs.forEach((tab, idx) => {
+		const tx = mainX + idx * 124;
+		const active = idx === 0;
+		ctx.fillStyle = active ? "#06b6d4" : "#11273b";
+		ctx.beginPath();
+		ctx.roundRect(tx, 26, 114, 34, 17);
+		ctx.fill();
+		ctx.fillStyle = active ? "#041c28" : "#cde8f4";
+		ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
+		ctx.fillText(tab, tx + 22, 48);
 	});
 
-	// Code editor pane
-	const edX = 244;
-	const edY = 64;
-	const edW = 620;
-	const edH = 380;
-	ctx.fillStyle = "#0c1f2e";
+	// Hero reclaimable counter
+	ctx.fillStyle = "#7fa5ba";
+	ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+	ctx.fillText("RECLAIMABLE SPACE FOUND", mainX, 102);
+	ctx.fillStyle = "#ffffff";
+	ctx.font = "700 42px monospace";
+	ctx.fillText("26.5 GB", mainX, 148);
+
+	// Highlighted KPI badge on right
+	ctx.fillStyle = "#102436";
 	ctx.beginPath();
-	ctx.roundRect(edX, edY, edW, edH, 12);
+	ctx.roundRect(mainX + mainW - 310, 82, 310, 82, 12);
 	ctx.fill();
-	ctx.strokeStyle = "#1d3d54";
+	ctx.strokeStyle = "#1d425e";
 	ctx.lineWidth = 1;
 	ctx.stroke();
-
-	const codeLines = [
-		"pub fn build_multipart_upload(provider: &str, bytes: &[u8]) {",
-		'    let endpoint = "https://catbox.moe/user/api.php";',
-		"    let payload = MultipartPayload::new(endpoint, bytes);",
-		"    // Native Rust TLS upload - zero Electron overhead",
-		"    let public_url = post_multipart(&payload)?;",
-		"    clipboard::write_text(&public_url)?;",
-		"}",
-		"",
-		"# .env.production (Protected by Zoom-Locked Privacy Blur)",
-		"API_SECRET_KEY = ghp_9X72kLmN4pQrStUvWxYz0192837465",
-		"CLOUDFLARE_R2_TOKEN = cf_live_84729104829104829104",
-	];
-	codeLines.forEach((line, idx) => {
-		const ly = edY + 34 + idx * 30;
-		ctx.fillStyle = "#486b80";
-		ctx.font = "500 12px monospace";
-		ctx.fillText(String(idx + 1).padStart(2, " "), edX + 16, ly);
-		if (line.startsWith("API_SECRET") || line.startsWith("CLOUDFLARE_R2")) {
-			ctx.fillStyle = "#fca5a5";
-		} else if (line.trim().startsWith("//") || line.trim().startsWith("#")) {
-			ctx.fillStyle = "#648ea3";
-		} else if (line.includes("pub fn")) {
-			ctx.fillStyle = "#38bdf8";
-		} else {
-			ctx.fillStyle = "#dff4fc";
-		}
-		ctx.font = "500 13px monospace";
-		ctx.fillText(line, edX + 48, ly);
-	});
-
-	// Right metrics card (highlighted by Callout overlay)
-	const cardX = 884;
-	const cardY = 64;
-	const cardW = 374;
-	const cardH = 380;
-	ctx.fillStyle = "#0c1f2e";
-	ctx.beginPath();
-	ctx.roundRect(cardX, cardY, cardW, cardH, 12);
-	ctx.fill();
-	ctx.strokeStyle = "#1d3d54";
-	ctx.stroke();
-
-	ctx.fillStyle = "#22d3ee";
+	ctx.fillStyle = "#38bdf8";
 	ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
-	ctx.fillText("NATIVE RUST + TAURI v2 BENCHMARK", cardX + 20, cardY + 34);
+	ctx.fillText("AI SESSIONS & BUILD ARTIFACTS", mainX + mainW - 290, 110);
+	ctx.fillStyle = "#e6f6ff";
+	ctx.font = "700 22px monospace";
+	ctx.fillText("11.9 GB rebuildable", mainX + mainW - 290, 144);
 
-	ctx.fillStyle = "#ffffff";
-	ctx.font = "700 36px 'Segoe UI', system-ui, sans-serif";
-	ctx.fillText("2.44 MB", cardX + 20, cardY + 86);
-	ctx.fillStyle = "#7fa5ba";
-	ctx.font = "500 13px 'Segoe UI', system-ui, sans-serif";
-	ctx.fillText("Windows x64 NSIS Setup (vs 320 MB Electron)", cardX + 20, cardY + 112);
-
-	// Animated bar chart
-	const bars = [
-		{ label: "Setup Size", pct: 0.96, val: "2.44 MB" },
-		{ label: "Idle RAM", pct: 0.88, val: "38 MB" },
-		{ label: "WGC 60 FPS", pct: 0.99, val: "0.4% Drop" },
-		{ label: "Cold Boot", pct: 0.92, val: "0.35s" },
+	// Clean ledger rows
+	const rows = [
+		{
+			name: "src-tauri / target",
+			tag: "REBUILDABLE",
+			path: "D:\\Project\\SLClean\\src-tauri\\target",
+			size: "7.00 GB",
+		},
+		{
+			name: "Windows Update - Download",
+			tag: "SAFE",
+			path: "C:\\Windows\\SoftwareDistribution\\Download",
+			size: "6.51 GB",
+		},
+		{
+			name: "Codex CLI - Sessions",
+			tag: "REVIEW",
+			path: "C:\\Users\\Dev\\.codex\\sessions",
+			size: "3.08 GB",
+		},
+		{
+			name: "Claude Code - Transcripts",
+			tag: "REVIEW",
+			path: "C:\\Users\\Dev\\.claude\\projects",
+			size: "1.20 GB",
+		},
+		{
+			name: "Local API Auth Token Path",
+			tag: "PRIVATE",
+			path: "AUTH_TOKEN=ghp_9X72kLmN4pQrStUvWxYz",
+			size: "42 KB",
+		},
 	];
-	bars.forEach((b, idx) => {
-		const by = cardY + 150 + idx * 54;
-		ctx.fillStyle = "#cde8f4";
-		ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-		ctx.fillText(b.label, cardX + 20, by);
-		ctx.fillStyle = "#22d3ee";
-		ctx.fillText(b.val, cardX + cardW - 88, by);
-
-		ctx.fillStyle = "#152d40";
+	rows.forEach((row, idx) => {
+		const ry = 194 + idx * 96;
+		ctx.fillStyle = "#0e2133";
 		ctx.beginPath();
-		ctx.roundRect(cardX + 20, by + 10, cardW - 40, 12, 6);
+		ctx.roundRect(mainX, ry, mainW, 82, 12);
 		ctx.fill();
+		ctx.strokeStyle = "#1b3a52";
+		ctx.stroke();
 
-		const animFill = Math.min(1, progress * 2.2) * b.pct;
-		ctx.fillStyle = "#06b6d4";
-		ctx.beginPath();
-		ctx.roundRect(cardX + 20, by + 10, Math.max(12, (cardW - 40) * animFill), 12, 6);
-		ctx.fill();
-	});
+		ctx.fillStyle = "#e6f6ff";
+		ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
+		ctx.fillText(row.name, mainX + 24, ry + 32);
 
-	// Bottom terminal pane
-	const termX = 244;
-	const termY = 464;
-	const termW = 1014;
-	const termH = 232;
-	ctx.fillStyle = "#07121b";
-	ctx.beginPath();
-	ctx.roundRect(termX, termY, termW, termH, 12);
-	ctx.fill();
-	ctx.strokeStyle = "#1d3d54";
-	ctx.stroke();
-
-	ctx.fillStyle = "#22d3ee";
-	ctx.font = "700 12px monospace";
-	ctx.fillText("TERMINAL - cargo tauri build --bundles nsis", termX + 18, termY + 28);
-
-	const logs = [
-		"$ cargo test --manifest-path crates/slscreen-core/Cargo.toml",
-		"   test result: ok. 14 passed; 0 failed; finished in 0.01s",
-		"$ pnpm tauri build --bundles nsis",
-		"   Compiling slscreen v2.1.0 (Rust + WebView2 + embedded wgc-capture.exe)",
-		"   Finished `release` profile [optimized] -> SLScreen_2.1.0_x64-setup.exe (2.44 MB)",
-		"$ slscreen publish --provider catbox --copy-link",
-		"   Uploaded -> https://files.catbox.moe/slscreen-v21.mp4 (Copied to clipboard)",
-	];
-	const visibleCount = Math.min(logs.length, Math.max(2, Math.floor(progress * (logs.length + 2))));
-	for (let i = 0; i < visibleCount; i++) {
-		const ly = termY + 60 + i * 24;
-		ctx.fillStyle = logs[i].startsWith("$")
-			? "#38bdf8"
-			: logs[i].includes("https://")
-				? "#34d399"
-				: "#b8d7e6";
+		ctx.fillStyle = "#7fa5ba";
 		ctx.font = "500 13px monospace";
-		ctx.fillText(logs[i], termX + 18, ly);
-	}
+		ctx.fillText(row.path, mainX + 24, ry + 60);
+
+		ctx.fillStyle = "#38bdf8";
+		ctx.font = "700 18px monospace";
+		ctx.fillText(row.size, mainX + mainW - 110, ry + 48);
+	});
 }
 
 function buildSampleCursorSamples(durationMs: number): CursorSample[] {
@@ -212,33 +191,32 @@ function buildSampleCursorSamples(durationMs: number): CursorSample[] {
 	for (let t = 0; t <= durationMs; t += stepMs) {
 		const p = t / durationMs;
 		let nx = 0.25;
-		let ny = 0.28;
+		let ny = 0.24;
 		let clicked = false;
 
-		if (p < 0.22) {
-			const k = p / 0.22;
-			nx = 0.22 + k * 0.24;
-			ny = 0.34 + k * 0.14;
-		} else if (p < 0.45) {
-			const k = (p - 0.22) / 0.23;
-			nx = 0.46 + k * 0.34;
-			ny = 0.48 - k * 0.24;
-			if (Math.abs(p - 0.24) < 0.012) clicked = true;
-		} else if (p < 0.72) {
-			const k = (p - 0.45) / 0.27;
-			nx = 0.8 - k * 0.22;
-			ny = 0.24 + k * 0.56;
-			if (Math.abs(p - 0.56) < 0.012) clicked = true;
+		if (p < 0.26) {
+			const k = p / 0.26;
+			nx = 0.28 + k * 0.44;
+			ny = 0.24 - k * 0.06;
+			if (Math.abs(p - 0.24) < 0.015) clicked = true;
+		} else if (p < 0.56) {
+			const k = (p - 0.26) / 0.3;
+			nx = 0.72 - k * 0.56;
+			ny = 0.18 + k * 0.28;
+			if (Math.abs(p - 0.54) < 0.015) clicked = true;
+		} else if (p < 0.74) {
+			const k = (p - 0.56) / 0.18;
+			nx = 0.16 + k * 0.4;
+			ny = 0.46 + k * 0.12;
 		} else {
-			// Intentional idle stretch at end so Smart Pace has a real gap to detect
-			nx = 0.58;
-			ny = 0.8;
+			nx = 0.56;
+			ny = 0.58;
 		}
 
 		samples.push({
 			tMs: t,
-			x: Math.round(nx * 1280),
-			y: Math.round(ny * 720),
+			x: Math.round(nx * 1440),
+			y: Math.round(ny * 900),
 			normX: nx,
 			normY: ny,
 			clicked,
@@ -248,8 +226,8 @@ function buildSampleCursorSamples(durationMs: number): CursorSample[] {
 }
 
 async function renderSampleVideoBlobUrl(durationSec = 8, fps = 30): Promise<string> {
-	const width = 1280;
-	const height = 720;
+	const width = 1440;
+	const height = 900;
 	const canvas = document.createElement("canvas");
 	canvas.width = width;
 	canvas.height = height;
@@ -271,7 +249,7 @@ async function renderSampleVideoBlobUrl(durationSec = 8, fps = 30): Promise<stri
 				codec,
 				width,
 				height,
-				bitrate: 4_000_000,
+				bitrate: 5_000_000,
 				framerate: fps,
 			});
 			if (!support.supported) codec = "avc1.42001f";
@@ -284,7 +262,7 @@ async function renderSampleVideoBlobUrl(durationSec = 8, fps = 30): Promise<stri
 				codec,
 				width,
 				height,
-				bitrate: 4_000_000,
+				bitrate: 5_000_000,
 				framerate: fps,
 			});
 
@@ -307,7 +285,7 @@ async function renderSampleVideoBlobUrl(durationSec = 8, fps = 30): Promise<stri
 			const blob = new Blob([target.buffer], { type: "video/mp4" });
 			return URL.createObjectURL(blob);
 		} catch {
-			// Fall through to canvas image fallback
+			// Fall through to canvas fallback
 		}
 	}
 
@@ -323,39 +301,39 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 
 	return {
 		id: `sample-${Date.now()}`,
-		title: isVi ? "SLScreen v2.1 - Demo Studio" : "SLScreen v2.1 - Studio Demo",
+		title: isVi ? "SLClean v0.71 - Demo Studio" : "SLClean v0.71 - Studio Demo",
 		createdAt: new Date().toISOString(),
 		videoPath,
 		webcamPath: null,
 		cursorPath: null,
 		durationMs,
-		width: 1280,
-		height: 720,
+		width: 1440,
+		height: 900,
 		trimStartMs: 0,
 		trimEndMs: durationMs,
 		appearance: {
 			...DEFAULT_APPEARANCE,
 			cursorTrail: true,
-			spotlightIntensity: 0.28,
+			spotlightIntensity: 0.24,
 			keystrokeHud: true,
 			keystrokePosition: "bottom-left",
 		},
 		zoomRegions: [
 			{
 				id: "sample-zoom-1",
-				startMs: 1400,
+				startMs: 1200,
 				endMs: 3600,
 				zoom: 1.75,
-				focusX: 0.72,
-				focusY: 0.34,
+				focusX: 0.7,
+				focusY: 0.24,
 			},
 			{
 				id: "sample-zoom-2",
-				startMs: 4100,
-				endMs: 6200,
-				zoom: 1.85,
-				focusX: 0.58,
-				focusY: 0.76,
+				startMs: 4000,
+				endMs: 6400,
+				zoom: 1.8,
+				focusX: 0.24,
+				focusY: 0.42,
 			},
 		],
 		speedRegions: [],
@@ -365,15 +343,15 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				startMs: 400,
 				endMs: 3600,
 				text: isVi
-					? "Auto-Zoom 120Hz + Đèn chiếu Spotlight & Vệt sáng con trỏ"
-					: "120Hz Auto-Zoom + Spotlight Focus & Cursor Comet Trail",
+					? "Auto-Zoom 120Hz + Vector Cursor & Đèn chiếu Spotlight"
+					: "120Hz Auto-Zoom + Vector Cursor & Spotlight Focus",
 			},
 			{
 				id: "sample-cap-2",
 				startMs: 3900,
 				endMs: 7600,
 				text: isVi
-					? "Làm mờ thông tin nhạy cảm theo vùng Zoom & Public link 1 click"
+					? "Làm mờ thông tin nhạy cảm bám Zoom & Public link 1 click"
 					: "Zoom-Locked Privacy Blur & 1-Click Instant Public Link",
 			},
 		],
@@ -381,21 +359,15 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 		keystrokes: [
 			{
 				id: "sample-key-1",
-				startMs: 800,
-				endMs: 2600,
-				keys: "Ctrl + Shift + B",
+				startMs: 900,
+				endMs: 2800,
+				keys: "Ctrl + K",
 			},
 			{
 				id: "sample-key-2",
-				startMs: 3100,
-				endMs: 5000,
-				keys: "Win + V",
-			},
-			{
-				id: "sample-key-3",
-				startMs: 5300,
-				endMs: 7400,
-				keys: "Ctrl + Enter",
+				startMs: 4200,
+				endMs: 6300,
+				keys: "F5",
 			},
 		],
 		overlays: [
@@ -404,39 +376,34 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				kind: "blur",
 				startMs: 0,
 				endMs: 8000,
-				x: 0.22,
-				y: 0.47,
-				w: 0.43,
-				h: 0.11,
-				label: isVi ? "Ẩn API Key" : "Secret Masked",
+				x: 0.23,
+				y: 0.69,
+				w: 0.44,
+				h: 0.06,
+				label: isVi ? "Ẩn Token Nhạy Cảm" : "Token Masked",
 			},
 			{
 				id: "sample-callout-1",
 				kind: "callout",
-				startMs: 1200,
-				endMs: 4600,
-				x: 0.695,
-				y: 0.11,
-				w: 0.285,
-				h: 0.17,
-				label: isVi ? "Chỉ 2.44 MB (Rust)" : "Only 2.44 MB (Rust)",
+				startMs: 1000,
+				endMs: 4200,
+				x: 0.75,
+				y: 0.09,
+				w: 0.22,
+				h: 0.1,
+				label: isVi ? "Giải phóng 26.5 GB" : "Reclaim 26.5 GB",
 			},
 		],
 		chapters: [
 			{
 				id: "sample-ch-1",
 				tMs: 0,
-				title: isVi ? "Tổng quan không gian làm việc" : "Workspace Overview",
+				title: isVi ? "Quét 26.5 GB rác AI & Build Artifact" : "Scan 26.5 GB AI & Build Caches",
 			},
 			{
 				id: "sample-ch-2",
-				tMs: 1400,
-				title: isVi ? "So sánh hiệu năng Rust + Tauri v2" : "Rust + Tauri v2 Benchmark",
-			},
-			{
-				id: "sample-ch-3",
-				tMs: 4100,
-				title: isVi ? "Đóng gói & Public link tức thì" : "Build & Instant Public Link",
+				tMs: 4000,
+				title: isVi ? "Giải phóng 1.9 GB RAM tức thì" : "Free 1.9 GB RAM Instantly",
 			},
 		],
 	};

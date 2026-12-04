@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STRINGS } from "../i18n/strings";
 import {
+	computePortraitFollowViewport,
 	evaluateCaptionAt,
 	evaluateKeystrokeAt,
 	evaluateOverlaysAt,
@@ -10,6 +11,7 @@ import {
 	generateSmartPaceRegions,
 	resolveOutputDimensions,
 	sampleCursorAt,
+	sampleSmoothedCursorAt,
 } from "../lib/compositor";
 import { buildExportTimelineSamples } from "../lib/exporter";
 import { GifLoopEncoder } from "../lib/gifEncoder";
@@ -134,6 +136,33 @@ describe("compositor math and timeline sampling", () => {
 			{ id: "c1", tMs: 0, title: "Intro" },
 		]);
 		expect(block).toBe("00:00 Intro\n01:15 Quick Publish");
+	});
+
+	it("smoothly interpolates cursor follow-pan and bridges consecutive zoom regions", () => {
+		const samples = [
+			{ tMs: 0, x: 100, y: 100, normX: 0.1, normY: 0.2, clicked: false },
+			{ tMs: 500, x: 900, y: 400, normX: 0.9, normY: 0.6, clicked: false },
+		];
+		const smoothed = sampleSmoothedCursorAt(samples, 500, 400);
+		expect(smoothed).not.toBeNull();
+		expect(smoothed?.normX).toBeGreaterThan(0.5);
+		expect(smoothed?.normX).toBeLessThan(0.95);
+
+		const bridged = evaluateZoomAt(
+			[
+				{ id: "z1", startMs: 0, endMs: 1000, zoom: 1.8, focusX: 0.2, focusY: 0.3 },
+				{ id: "z2", startMs: 1300, endMs: 2500, zoom: 2.0, focusX: 0.8, focusY: 0.7 },
+			],
+			1150,
+		);
+		expect(bridged.scale).toBeCloseTo(1.9, 1);
+		expect(bridged.focusX).toBeCloseTo(0.5, 1);
+
+		const vp = computePortraitFollowViewport("9:16", 1600, 900, 1008, 1840);
+		expect(vp.isPortraitFollow).toBe(true);
+		expect(vp.drawW).toBe(1008);
+		expect(vp.drawH).toBeGreaterThan(1000);
+		expect(vp.baseScale * 1600).toBeGreaterThan(vp.drawW);
 	});
 
 	it("advances export timeline faster inside speed regions", () => {
