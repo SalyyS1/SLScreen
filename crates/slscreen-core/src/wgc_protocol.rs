@@ -20,8 +20,13 @@ pub struct WgcCaptureConfig {
     pub window_handle: String,
     pub output_path: String,
     pub webcam_output_path: String,
+    pub webcam_path: String,
     pub fps: u32,
     pub bounds: CaptureBounds,
+    pub display_x: i32,
+    pub display_y: i32,
+    pub display_w: i32,
+    pub display_h: i32,
     pub has_display_bounds: bool,
     pub capture_system_audio: bool,
     pub capture_mic: bool,
@@ -76,6 +81,41 @@ pub fn parse_wgc_stdout_line(line: &str) -> Option<WgcStdoutEvent> {
     serde_json::from_str::<WgcStdoutEvent>(trimmed).ok()
 }
 
+pub fn parse_wgc_stderr_stop_step(line: &str) -> Option<(String, Option<String>)> {
+    let trimmed = line.trim();
+    if !trimmed.starts_with("[stop-timing]") {
+        return None;
+    }
+    let mut step: Option<String> = None;
+    let mut phase: Option<String> = None;
+    for token in trimmed.split_whitespace() {
+        if let Some(v) = token.strip_prefix("step=") {
+            if !v.is_empty() {
+                step = Some(v.to_string());
+            }
+        } else if let Some(v) = token.strip_prefix("phase=") {
+            if !v.is_empty() {
+                phase = Some(v.to_string());
+            }
+        }
+    }
+    step.map(|s| (s, phase))
+}
+
+pub fn stop_step_progress(step: &str, phase: Option<&str>) -> (u8, &'static str) {
+    match step {
+        "command-received" => (12, "stopping-capture"),
+        "wgc-quiesce" => (24, "stopping-capture"),
+        "microphone" | "loopback" | "device-watcher" | "render-keepalive" => (38, "stopping-audio"),
+        "webcam" | "audio-mixer" => (52, "stopping-audio"),
+        "video-writer-join" => (66, "flushing-video"),
+        "encoder-finalize" if phase == Some("begin") => (76, "writing-mp4-index"),
+        "encoder-finalize" | "webcam-encoder-finalize" => (90, "writing-mp4-index"),
+        "wgc-session-close" => (95, "importing-studio"),
+        _ => (45, "flushing-video"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,7 +130,8 @@ mod tests {
             source_id: "display:1".to_string(),
             window_handle: String::new(),
             output_path: "C:\\Videos\\SLScreen\\take.mp4".to_string(),
-            webcam_output_path: String::new(),
+            webcam_output_path: "C:\\Videos\\SLScreen\\take-webcam.mp4".to_string(),
+            webcam_path: "C:\\Videos\\SLScreen\\take-webcam.mp4".to_string(),
             fps: 60,
             bounds: CaptureBounds {
                 x: 0,
@@ -98,6 +139,10 @@ mod tests {
                 width: 1920,
                 height: 1080,
             },
+            display_x: 0,
+            display_y: 0,
+            display_w: 1920,
+            display_h: 1080,
             has_display_bounds: true,
             capture_system_audio: true,
             capture_mic: false,
@@ -113,6 +158,9 @@ mod tests {
         assert!(json.contains("\"schemaVersion\":1"));
         assert!(json.contains("\"captureSystemAudio\":true"));
         assert!(json.contains("\"hasDisplayBounds\":true"));
+        assert!(json.contains("\"displayW\":1920"));
+        assert!(json.contains("\"displayH\":1080"));
+        assert!(json.contains("\"webcamPath\":\"C:\\\\Videos\\\\SLScreen\\\\take-webcam.mp4\""));
     }
 
     #[test]
@@ -131,5 +179,23 @@ mod tests {
             })
         );
         assert_eq!(parse_wgc_stdout_line("Recording stopped. Output path: C:\\out.mp4"), None);
+    }
+
+    #[test]
+    fn parses_stop_timing_stderr_lines_and_progress() {
+        assert_eq!(
+            parse_wgc_stderr_stop_step("[stop-timing] step=command-received elapsed_ms=0"),
+            Some(("command-received".to_string(), None))
+        );
+        assert_eq!(
+            parse_wgc_stderr_stop_step(
+                "[stop-timing] step=encoder-finalize elapsed_ms=1420 phase=begin"
+            ),
+            Some(("encoder-finalize".to_string(), Some("begin".to_string())))
+        );
+        assert_eq!(stop_step_progress("encoder-finalize", Some("begin")), (76, "writing-mp4-index"));
+        assert_eq!(stop_step_progress("encoder-finalize", None), (90, "writing-mp4-index"));
+        assert_eq!(stop_step_progress("wgc-session-close", None), (95, "importing-studio"));
+        assert_eq!(parse_wgc_stderr_stop_step("INFO: normal log"), None);
     }
 }

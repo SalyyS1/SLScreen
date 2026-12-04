@@ -33,6 +33,7 @@ import {
 	type ExportProgress,
 	type ExportResolution,
 	exportStudioProject,
+	resolveSafeMediaDurationMs,
 } from "../lib/exporter";
 import { SOLID_COLORS, STUDIO_GRADIENTS, sameAppearance } from "../lib/presets";
 import { mediaFileUrl, openInFolder, pickExportSavePath } from "../lib/tauriBridge";
@@ -79,7 +80,10 @@ export function StudioEditorView({
 }: StudioEditorViewProps) {
 	const videoRef = useRef<HTMLVideoElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
+	const exportAbortRef = useRef<AbortController | null>(null);
 	const [playing, setPlaying] = useState(false);
+	const [videoReady, setVideoReady] = useState(false);
+	const [videoError, setVideoError] = useState<string | null>(null);
 	const [currentMs, setCurrentMs] = useState(project.trimStartMs);
 	const [history, setHistory] = useState<StudioProject[]>([]);
 	const [future, setFuture] = useState<StudioProject[]>([]);
@@ -365,6 +369,8 @@ export function StudioEditorView({
 
 		setExportBusy(true);
 		setExportProgress({ currentFrame: 0, totalFrames: 1, percent: 0 });
+		const controller = new AbortController();
+		exportAbortRef.current = controller;
 		try {
 			const saved = await exportStudioProject(
 				project,
@@ -376,11 +382,13 @@ export function StudioEditorView({
 					outputPath: chosen,
 				},
 				setExportProgress,
+				controller.signal,
 			);
 			setExportSavedPath(saved);
 		} catch (err) {
 			setExportError(err instanceof Error ? err.message : String(err));
 		} finally {
+			exportAbortRef.current = null;
 			setExportBusy(false);
 		}
 	};
@@ -398,37 +406,71 @@ export function StudioEditorView({
 	const userPresets = presets.filter((p) => !p.builtIn);
 	const duration = Math.max(1, project.durationMs);
 	const copiedPath = exportSavedPath !== null && copiedForPath === exportSavedPath;
+	const videoSrcUrl = useMemo(() => mediaFileUrl(project.videoPath), [project.videoPath]);
+
+	useEffect(() => {
+		setVideoReady(false);
+		setVideoError(videoSrcUrl ? null : t("videoDecodeError"));
+	}, [t, videoSrcUrl]);
+
+	const syncVideoMetadata = useCallback(
+		(v: HTMLVideoElement) => {
+			const safeDurMs = resolveSafeMediaDurationMs(project, v.duration);
+			const nextWidth = v.videoWidth || project.width;
+			const nextHeight = v.videoHeight || project.height;
+			const dimsChanged = nextWidth !== project.width || nextHeight !== project.height;
+			if (safeDurMs !== null || dimsChanged) {
+				const finalDur = safeDurMs ?? project.durationMs;
+				const shouldExpandTrimEnd =
+					project.trimEndMs <= 2000 ||
+					project.trimEndMs >= project.durationMs - 500 ||
+					project.trimEndMs > finalDur;
+				onChangeProject({
+					...project,
+					durationMs: finalDur,
+					trimEndMs: shouldExpandTrimEnd ? finalDur : Math.min(project.trimEndMs, finalDur),
+					width: nextWidth,
+					height: nextHeight,
+				});
+			}
+			const upperSec =
+				Number.isFinite(v.duration) && v.duration > 0.1
+					? Math.max(0.05, v.duration - 0.05)
+					: Math.max(0.05, project.durationMs / 1000 - 0.05);
+			const initialSec = Math.min(Math.max(0.05, project.trimStartMs / 1000), upperSec);
+			if (v.paused && Math.abs(v.currentTime - initialSec) > 0.02) {
+				try {
+					v.currentTime = initialSec;
+				} catch {
+					// ignore initial seek errors before buffer ready
+				}
+			}
+		},
+		[onChangeProject, project],
+	);
 
 	return (
 		<>
 			<div className="editor-shell">
 				<video
 					ref={videoRef}
-					src={mediaFileUrl(project.videoPath)}
+					src={videoSrcUrl}
 					preload="auto"
 					crossOrigin="anonymous"
 					style={{ display: "none" }}
-					onLoadedMetadata={(e) => {
-						const v = e.currentTarget;
-						if (Number.isFinite(v.duration) && v.duration > 0) {
-							const durMs = Math.round(v.duration * 1000);
-							const initialSec = Math.min(
-								Math.max(0.05, project.trimStartMs / 1000),
-								Math.max(0.05, v.duration - 0.05),
-							);
-							if (v.paused && Math.abs(v.currentTime - initialSec) > 0.02) {
-								v.currentTime = initialSec;
-							}
-							if (Math.abs(durMs - project.durationMs) > 400) {
-								onChangeProject({
-									...project,
-									durationMs: durMs,
-									trimEndMs: Math.min(project.trimEndMs || durMs, durMs),
-									width: v.videoWidth || project.width,
-									height: v.videoHeight || project.height,
-								});
-							}
-						}
+					onLoadedMetadata={(e) => syncVideoMetadata(e.currentTarget)}
+					onDurationChange={(e) => syncVideoMetadata(e.currentTarget)}
+					onLoadedData={() => {
+						setVideoReady(true);
+						setVideoError(null);
+					}}
+					onCanPlay={() => {
+						setVideoReady(true);
+						setVideoError(null);
+					}}
+					onError={() => {
+						setVideoReady(false);
+						setVideoError(t("videoDecodeError"));
 					}}
 					onEnded={() => setPlaying(false)}
 				>
@@ -593,8 +635,56 @@ export function StudioEditorView({
 						</div>
 					</div>
 
-					<div className="preview-canvas-wrap">
+					<div className="preview-canvas-wrap" style={{ position: "relative" }}>
 						<canvas ref={canvasRef} className="preview-canvas" />
+						{!videoReady && !videoError ? (
+							<div
+								style={{
+									position: "absolute",
+									bottom: 14,
+									left: "50%",
+									transform: "translateX(-50%)",
+									padding: "6px 12px",
+									borderRadius: 99,
+									background: "rgba(7, 19, 28, 0.85)",
+									border: "1px solid var(--border)",
+									color: "#eef8ff",
+									fontSize: 12,
+								}}
+							>
+								{t("videoLoadingHint")}
+							</div>
+						) : null}
+						{videoError ? (
+							<div
+								style={{
+									position: "absolute",
+									bottom: 14,
+									left: "50%",
+									transform: "translateX(-50%)",
+									padding: "10px 14px",
+									borderRadius: 10,
+									background: "rgba(32, 10, 14, 0.94)",
+									border: "1px solid var(--danger)",
+									color: "#ffd9de",
+									fontSize: 12,
+									display: "flex",
+									alignItems: "center",
+									gap: 10,
+									maxWidth: "90%",
+								}}
+							>
+								<span>{videoError}</span>
+								<button
+									type="button"
+									className="btn btn-sm"
+									onClick={() => void openInFolder(project.videoPath)}
+								>
+									<FolderOpen size={13} />
+									{t("showInFolder")}
+								</button>
+							</div>
+						) : null}
 					</div>
 
 					<div className="transport-bar">
@@ -1219,7 +1309,10 @@ export function StudioEditorView({
 						{exportBusy && exportProgress ? (
 							<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
 								<div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-									<span>{t("exportingFrames")}</span>
+									<span>
+										{t("exportingFrames")} ({exportProgress.currentFrame} /{" "}
+										{exportProgress.totalFrames} {t("exportFramesUnit")})
+									</span>
 									<strong>{Math.round(exportProgress.percent)}%</strong>
 								</div>
 								<div
@@ -1297,14 +1390,19 @@ export function StudioEditorView({
 						) : null}
 
 						<div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-							<button
-								type="button"
-								className="btn"
-								disabled={exportBusy}
-								onClick={() => setExportOpen(false)}
-							>
-								{t("close")}
-							</button>
+							{exportBusy ? (
+								<button
+									type="button"
+									className="btn btn-danger"
+									onClick={() => exportAbortRef.current?.abort()}
+								>
+									{t("cancelExportBtn")}
+								</button>
+							) : (
+								<button type="button" className="btn" onClick={() => setExportOpen(false)}>
+									{t("close")}
+								</button>
+							)}
 							<button
 								type="button"
 								className="btn btn-primary"

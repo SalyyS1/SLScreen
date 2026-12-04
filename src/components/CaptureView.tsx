@@ -1,7 +1,10 @@
 import {
+	Check,
 	Circle,
 	FileVideo,
 	Film,
+	FolderOpen,
+	Loader2,
 	Monitor,
 	Pause,
 	Play,
@@ -17,6 +20,7 @@ import type { StringKey } from "../i18n/strings";
 import type {
 	CaptureInventory,
 	CaptureSource,
+	FinalizingProgress,
 	StartRecordingRequest,
 	StudioProject,
 } from "../types";
@@ -25,11 +29,14 @@ interface CaptureViewProps {
 	t: (k: StringKey) => string;
 	inventory: CaptureInventory;
 	projects: StudioProject[];
-	recordingState: "idle" | "countdown" | "recording" | "paused";
+	recordingState: "idle" | "countdown" | "recording" | "paused" | "finalizing";
+	finalizingProgress: FinalizingProgress | null;
 	countdownSec: number;
 	elapsedMs: number;
 	errorText: string | null;
 	onRefreshSources: () => void;
+	onRecoverRecordings: () => void;
+	onOpenRecordingsFolder: () => void;
 	onStartRecording: (req: StartRecordingRequest, countdown: boolean) => void;
 	onPauseRecording: () => void;
 	onResumeRecording: () => void;
@@ -54,10 +61,13 @@ export function CaptureView({
 	inventory,
 	projects,
 	recordingState,
+	finalizingProgress,
 	countdownSec,
 	elapsedMs,
 	errorText,
 	onRefreshSources,
+	onRecoverRecordings,
+	onOpenRecordingsFolder,
 	onStartRecording,
 	onPauseRecording,
 	onResumeRecording,
@@ -121,10 +131,129 @@ export function CaptureView({
 
 	const busy = recordingState !== "idle";
 
+	const finalizingStepLabel = (step: string): string => {
+		switch (step) {
+			case "stopping-capture":
+				return t("finalizingStepCapture");
+			case "stopping-audio":
+				return t("finalizingStepAudio");
+			case "flushing-video":
+				return t("finalizingStepVideo");
+			case "writing-mp4-index":
+				return t("finalizingStepMux");
+			case "importing-studio":
+				return t("finalizingStepImport");
+			default:
+				return t("finalizingStepMux");
+		}
+	};
+
+	const finalizingPct = finalizingProgress?.percent ?? 12;
+
 	return (
 		<div className="main-scroll">
 			<div style={{ maxWidth: 1440, margin: "0 auto" }}>
-				{recordingState !== "idle" ? (
+				{recordingState === "finalizing" ? (
+					<div className="modal-backdrop" role="dialog" aria-modal="true">
+						<div className="modal-card" style={{ maxWidth: 520, gap: 14 }}>
+							<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+								<Loader2 size={18} color="var(--accent)" />
+								<div>
+									<div style={{ fontSize: 15, fontWeight: 700 }}>{t("finalizingTitle")}</div>
+									<div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+										{t("finalizingSubtitle")}
+									</div>
+								</div>
+							</div>
+
+							<div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+								<div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+									<span>{finalizingStepLabel(finalizingProgress?.step ?? "stopping-capture")}</span>
+									<strong style={{ fontFamily: "var(--font-mono)" }}>
+										{Math.min(100, Math.round(finalizingPct))}%
+									</strong>
+								</div>
+								<div
+									style={{
+										height: 9,
+										borderRadius: 99,
+										background: "var(--surface-2)",
+										overflow: "hidden",
+									}}
+								>
+									<div
+										style={{
+											height: "100%",
+											width: `${Math.min(100, finalizingPct)}%`,
+											background: "var(--accent)",
+											transition: "width 240ms ease",
+										}}
+									/>
+								</div>
+							</div>
+
+							<div
+								style={{
+									display: "grid",
+									gridTemplateColumns: "repeat(4, 1fr)",
+									gap: 6,
+									fontSize: 11,
+								}}
+							>
+								{[
+									{ label: t("finalizingStage1"), threshold: 20 },
+									{ label: t("finalizingStage2"), threshold: 50 },
+									{ label: t("finalizingStage3"), threshold: 85 },
+									{ label: t("finalizingStage4"), threshold: 96 },
+								].map((stage, idx) => {
+									const done = finalizingPct >= stage.threshold;
+									return (
+										<div
+											key={stage.label}
+											style={{
+												padding: "7px 8px",
+												borderRadius: 8,
+												border: `1px solid ${done ? "var(--accent)" : "var(--border)"}`,
+												background: done ? "var(--accent-soft)" : "var(--surface-1)",
+												color: done ? "var(--text)" : "var(--muted)",
+												display: "flex",
+												alignItems: "center",
+												gap: 5,
+												fontWeight: done ? 600 : 500,
+											}}
+										>
+											{done ? <Check size={12} color="var(--accent)" /> : <span>{idx + 1}.</span>}
+											<span
+												style={{
+													overflow: "hidden",
+													textOverflow: "ellipsis",
+													whiteSpace: "nowrap",
+												}}
+											>
+												{stage.label}
+											</span>
+										</div>
+									);
+								})}
+							</div>
+
+							<div
+								style={{
+									display: "flex",
+									justifyContent: "space-between",
+									fontSize: 11,
+									color: "var(--muted)",
+									fontFamily: "var(--font-mono)",
+								}}
+							>
+								<span>{formatClock(elapsedMs)}</span>
+								<span>{finalizingProgress?.elapsedSec ?? 0}s</span>
+							</div>
+						</div>
+					</div>
+				) : null}
+
+				{recordingState !== "idle" && recordingState !== "finalizing" ? (
 					<div className="rec-banner">
 						<div style={{ display: "flex", alignItems: "center", gap: 10 }}>
 							<span className="rec-dot" />
@@ -265,6 +394,26 @@ export function CaptureView({
 						<section className="card">
 							<div className="section-header">
 								<span className="section-title">{t("recentProjects")}</span>
+								<div style={{ display: "flex", gap: 6 }}>
+									<button
+										type="button"
+										className="btn btn-sm"
+										onClick={onRecoverRecordings}
+										disabled={busy}
+									>
+										<RefreshCw size={13} />
+										{t("recoverRecordingsBtn")}
+									</button>
+									<button
+										type="button"
+										className="btn btn-sm"
+										onClick={onOpenRecordingsFolder}
+										disabled={busy}
+									>
+										<FolderOpen size={13} />
+										{t("openRecordingsDirBtn")}
+									</button>
+								</div>
 							</div>
 							{projects.length === 0 ? (
 								<div style={{ fontSize: 13, color: "var(--muted)" }}>{t("noProjectsYet")}</div>

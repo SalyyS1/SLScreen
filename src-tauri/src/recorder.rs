@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use slscreen_core::cursor_zoom::{generate_auto_zoom_regions, CursorSample, KeystrokeEvent};
 use slscreen_core::projects::{upsert_project, StudioProject};
-use slscreen_core::wgc_protocol::{parse_wgc_stdout_line, CaptureBounds, WgcCaptureConfig, WgcStdoutEvent};
+use slscreen_core::wgc_protocol::{
+    parse_wgc_stderr_stop_step, parse_wgc_stdout_line, stop_step_progress, CaptureBounds,
+    WgcCaptureConfig, WgcStdoutEvent,
+};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -48,6 +51,8 @@ pub struct RecordingStatusEvent {
     pub state: String,
     pub elapsed_ms: u64,
     pub message: Option<String>,
+    pub step: Option<String>,
+    pub percent: Option<u8>,
 }
 
 struct ActiveSession {
@@ -60,6 +65,7 @@ struct ActiveSession {
     keystrokes: Arc<Mutex<Vec<KeystrokeEvent>>>,
     cursor_thread: Option<JoinHandle<()>>,
     stdout_thread: Option<JoinHandle<Option<(String, Option<String>)>>>,
+    stderr_thread: Option<JoinHandle<Vec<String>>>,
     output_path: PathBuf,
     webcam_path: Option<PathBuf>,
     title: String,
@@ -70,6 +76,7 @@ struct ActiveSession {
 #[derive(Default)]
 pub struct RecorderManager {
     active: Mutex<Option<ActiveSession>>,
+    software_encoder_fallback: Arc<AtomicBool>,
 }
 
 pub fn default_recordings_dir() -> PathBuf {
@@ -254,6 +261,13 @@ impl RecorderManager {
             None
         };
 
+        let webcam_str = webcam_path
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let force_software = req.prefer_software_encoder
+            || self.software_encoder_fallback.load(Ordering::Relaxed);
+
         let cfg = WgcCaptureConfig {
             schema_version: 1,
             display_id: req.display_id,
@@ -262,18 +276,20 @@ impl RecorderManager {
             source_id: req.source_id.clone(),
             window_handle: req.window_handle.clone(),
             output_path: output_path.to_string_lossy().to_string(),
-            webcam_output_path: webcam_path
-                .as_ref()
-                .map(|p| p.to_string_lossy().to_string())
-                .unwrap_or_default(),
+            webcam_output_path: webcam_str.clone(),
+            webcam_path: webcam_str,
             fps: req.fps.clamp(24, 60),
             bounds: req.bounds.clone(),
+            display_x: req.bounds.x,
+            display_y: req.bounds.y,
+            display_w: req.bounds.width,
+            display_h: req.bounds.height,
             has_display_bounds: req.source_type == "display",
             capture_system_audio: req.capture_system_audio,
             capture_mic: req.capture_mic,
             capture_cursor: !req.capture_cursor,
             webcam_enabled: req.webcam_enabled,
-            prefer_software_encoder: req.prefer_software_encoder,
+            prefer_software_encoder: force_software,
             hide_desktop_icons: req.hide_desktop_icons,
             microphone_device_name: req.microphone_device_name.clone(),
             microphone_gain: 1.0,
@@ -303,9 +319,11 @@ impl RecorderManager {
             .stdout
             .take()
             .ok_or_else(|| "missing capture stdout pipe".to_string())?;
+        let stderr = child.stderr.take();
 
         let capture_started = Arc::new(AtomicBool::new(false));
         let started_for_stdout = Arc::clone(&capture_started);
+        let sw_fallback_for_stdout = Arc::clone(&self.software_encoder_fallback);
         let app_clone = app.clone();
         let stdout_thread = thread::spawn(move || {
             let reader = BufReader::new(stdout);
@@ -321,6 +339,8 @@ impl RecorderManager {
                                     state: "recording".to_string(),
                                     elapsed_ms: 0,
                                     message: None,
+                                    step: None,
+                                    percent: None,
                                 },
                             );
                         }
@@ -331,6 +351,8 @@ impl RecorderManager {
                                     state: "paused".to_string(),
                                     elapsed_ms: 0,
                                     message: None,
+                                    step: None,
+                                    percent: None,
                                 },
                             );
                         }
@@ -341,6 +363,8 @@ impl RecorderManager {
                                     state: "recording".to_string(),
                                     elapsed_ms: 0,
                                     message: None,
+                                    step: None,
+                                    percent: None,
                                 },
                             );
                         }
@@ -350,6 +374,22 @@ impl RecorderManager {
                         } => {
                             stopped_result = Some((screen_path, webcam_path));
                         }
+                        WgcStdoutEvent::HardwareEncoderStalled { adapter } => {
+                            sw_fallback_for_stdout.store(true, Ordering::Relaxed);
+                            let adapter_label = adapter.unwrap_or_else(|| "GPU".to_string());
+                            let _ = app_clone.emit(
+                                "recording-status",
+                                RecordingStatusEvent {
+                                    state: "warning".to_string(),
+                                    elapsed_ms: 0,
+                                    message: Some(format!(
+                                        "Hardware H.264 encoder stalled on {adapter_label}; future takes will use software H.264."
+                                    )),
+                                    step: None,
+                                    percent: None,
+                                },
+                            );
+                        }
                         WgcStdoutEvent::Warning { message, .. } => {
                             let _ = app_clone.emit(
                                 "recording-status",
@@ -357,6 +397,8 @@ impl RecorderManager {
                                     state: "warning".to_string(),
                                     elapsed_ms: 0,
                                     message,
+                                    step: None,
+                                    percent: None,
                                 },
                             );
                         }
@@ -365,6 +407,41 @@ impl RecorderManager {
                 }
             }
             stopped_result
+        });
+
+        let app_for_stderr = app.clone();
+        let stderr_thread = stderr.map(|pipe| {
+            thread::spawn(move || {
+                let reader = BufReader::new(pipe);
+                let mut tail: Vec<String> = Vec::with_capacity(24);
+                for line in reader.lines().map_while(Result::ok) {
+                    if let Some((step_name, phase)) = parse_wgc_stderr_stop_step(&line) {
+                        let (pct, stage_key) = stop_step_progress(&step_name, phase.as_deref());
+                        let _ = app_for_stderr.emit(
+                            "recording-status",
+                            RecordingStatusEvent {
+                                state: "finalizing".to_string(),
+                                elapsed_ms: 0,
+                                message: None,
+                                step: Some(stage_key.to_string()),
+                                percent: Some(pct),
+                            },
+                        );
+                    }
+                    let trimmed = line.trim();
+                    if !trimmed.is_empty()
+                        && (trimmed.contains("ERROR:")
+                            || trimmed.contains("WARNING:")
+                            || trimmed.starts_with("[stop-timing]"))
+                    {
+                        if tail.len() >= 20 {
+                            tail.remove(0);
+                        }
+                        tail.push(trimmed.to_string());
+                    }
+                }
+                tail
+            })
         });
 
         let paused = Arc::new(AtomicBool::new(false));
@@ -444,6 +521,7 @@ impl RecorderManager {
             keystrokes,
             cursor_thread: Some(cursor_thread),
             stdout_thread: Some(stdout_thread),
+            stderr_thread,
             output_path,
             webcam_path,
             title,
@@ -457,6 +535,8 @@ impl RecorderManager {
                 state: "recording".to_string(),
                 elapsed_ms: 0,
                 message: None,
+                step: None,
+                percent: None,
             },
         );
         Ok(())
@@ -490,6 +570,17 @@ impl RecorderManager {
                 .ok_or_else(|| "No active recording session.".to_string())?
         };
 
+        let _ = app.emit(
+            "recording-status",
+            RecordingStatusEvent {
+                state: "finalizing".to_string(),
+                elapsed_ms: session.started_at.elapsed().as_millis() as u64,
+                message: None,
+                step: Some("stopping-capture".to_string()),
+                percent: Some(8),
+            },
+        );
+
         session.stop_flag.store(true, Ordering::Relaxed);
         if let Some(mut stdin) = session.stdin.take() {
             let _ = stdin.write_all(b"stop\n");
@@ -501,7 +592,7 @@ impl RecorderManager {
             let _ = handle.join();
         }
 
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + Duration::from_secs(90);
         loop {
             match session.child.try_wait() {
                 Ok(Some(_)) => break,
@@ -521,6 +612,11 @@ impl RecorderManager {
             .take()
             .and_then(|h| h.join().ok())
             .flatten();
+        let stderr_tail = session
+            .stderr_thread
+            .take()
+            .and_then(|h| h.join().ok())
+            .unwrap_or_default();
 
         let (final_video, final_webcam) = match stdout_result {
             Some((v, w)) => (v, w.filter(|p| Path::new(p).is_file())),
@@ -532,6 +628,28 @@ impl RecorderManager {
                     .map(|p| p.to_string_lossy().to_string()),
             ),
         };
+
+        let file_bytes = fs::metadata(&final_video).map(|m| m.len()).unwrap_or(0);
+        if file_bytes < 4096 {
+            let _ = app.emit(
+                "recording-status",
+                RecordingStatusEvent {
+                    state: "stopped".to_string(),
+                    elapsed_ms: 0,
+                    message: None,
+                    step: None,
+                    percent: None,
+                },
+            );
+            let detail = stderr_tail
+                .iter()
+                .rev()
+                .find(|l| l.contains("ERROR:"))
+                .or_else(|| stderr_tail.last())
+                .cloned()
+                .unwrap_or_else(|| "output MP4 file was missing or empty".to_string());
+            return Err(format!("Recording did not finalize cleanly: {detail}"));
+        }
 
         let samples = session
             .cursor_samples
@@ -549,6 +667,17 @@ impl RecorderManager {
             .map(|s| s.t_ms)
             .unwrap_or_else(|| session.started_at.elapsed().as_millis() as u64)
             .max(1000);
+
+        let _ = app.emit(
+            "recording-status",
+            RecordingStatusEvent {
+                state: "finalizing".to_string(),
+                elapsed_ms: duration_ms,
+                message: None,
+                step: Some("importing-studio".to_string()),
+                percent: Some(96),
+            },
+        );
 
         let cursor_path = Path::new(&final_video).with_extension("cursor.json");
         let saved_cursor = if !samples.is_empty() {
@@ -586,6 +715,8 @@ impl RecorderManager {
                 state: "stopped".to_string(),
                 elapsed_ms: duration_ms,
                 message: None,
+                step: Some("importing-studio".to_string()),
+                percent: Some(100),
             },
         );
         Ok(saved)

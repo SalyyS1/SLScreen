@@ -191,6 +191,12 @@ export interface StartRecordingRequest {
 	preferSoftwareEncoder: boolean;
 }
 
+export interface FinalizingProgress {
+	step: string;
+	percent: number;
+	elapsedSec: number;
+}
+
 export interface AppInfo {
 	name: string;
 	version: string;
@@ -198,4 +204,7 @@ export interface AppInfo {
 	hasNativeWgc: boolean;
 	repository: string;
 	license: string;
+	mediaPort?: number;
+	mediaToken?: string;
+	recordingsDir?: string;
 }

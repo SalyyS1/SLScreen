@@ -4,13 +4,16 @@ mod sources;
 mod window_ops;
 
 use publisher::publish_file_blocking;
-use recorder::{RecorderManager, StartRecordingRequest};
+use recorder::{default_recordings_dir, RecorderManager, StartRecordingRequest};
 use slscreen_core::cursor_zoom::{generate_auto_zoom_regions, generate_smart_pace_regions};
+use slscreen_core::media_server::MediaServer;
 use slscreen_core::presets::{
     built_in_presets, create_user_preset, delete_user_preset, load_user_presets, StudioPreset,
     StyleAppearance,
 };
-use slscreen_core::projects::{delete_project, load_projects, upsert_project, StudioProject};
+use slscreen_core::projects::{
+    delete_project, repair_and_discover_recordings, upsert_project, StudioProject,
+};
 use slscreen_core::publish::{
     delete_share_item, load_publish_config, load_share_history, save_publish_config, PublishConfig,
     PublishedShareItem,
@@ -53,6 +56,21 @@ fn shares_path(app: &AppHandle) -> PathBuf {
     data_dir(app).join("shares.json")
 }
 
+fn allow_project_files(app: &AppHandle, media: &MediaServer, project: &StudioProject) {
+    if !project.video_path.is_empty() {
+        let vp = std::path::Path::new(&project.video_path);
+        media.allow_file(vp);
+        let _ = app.asset_protocol_scope().allow_file(vp);
+    }
+    if let Some(ref wp) = project.webcam_path {
+        if !wp.is_empty() {
+            let p = std::path::Path::new(wp);
+            media.allow_file(p);
+            let _ = app.asset_protocol_scope().allow_file(p);
+        }
+    }
+}
+
 #[tauri::command]
 fn get_capture_inventory() -> CaptureInventory {
     list_capture_inventory()
@@ -78,11 +96,19 @@ fn resume_recording(recorder: State<'_, RecorderManager>) -> Result<(), String> 
 }
 
 #[tauri::command]
-fn stop_recording(
-    app: AppHandle,
-    recorder: State<'_, RecorderManager>,
-) -> Result<StudioProject, String> {
-    recorder.stop(&app, &projects_path(&app))
+async fn stop_recording(app: AppHandle) -> Result<StudioProject, String> {
+    let app_for_stop = app.clone();
+    let project = tauri::async_runtime::spawn_blocking(move || {
+        let recorder = app_for_stop.state::<RecorderManager>();
+        let index = projects_path(&app_for_stop);
+        recorder.stop(&app_for_stop, &index)
+    })
+    .await
+    .map_err(|e| format!("stop recording task failed: {e}"))??;
+
+    let media = app.state::<MediaServer>();
+    allow_project_files(&app, &media, &project);
+    Ok(project)
 }
 
 #[tauri::command]
@@ -91,12 +117,38 @@ fn is_recording(recorder: State<'_, RecorderManager>) -> bool {
 }
 
 #[tauri::command]
-fn list_projects(app: AppHandle) -> Vec<StudioProject> {
-    load_projects(&projects_path(&app))
+fn list_projects(app: AppHandle, media: State<'_, MediaServer>) -> Vec<StudioProject> {
+    let projects = repair_and_discover_recordings(&projects_path(&app), &default_recordings_dir());
+    for p in &projects {
+        allow_project_files(&app, &media, p);
+    }
+    projects
 }
 
 #[tauri::command]
-fn save_project(app: AppHandle, project: StudioProject) -> Result<StudioProject, String> {
+fn recover_recordings(app: AppHandle, media: State<'_, MediaServer>) -> Vec<StudioProject> {
+    let rec_dir = default_recordings_dir();
+    media.allow_root(&rec_dir);
+    let _ = app.asset_protocol_scope().allow_directory(&rec_dir, true);
+    let projects = repair_and_discover_recordings(&projects_path(&app), &rec_dir);
+    for p in &projects {
+        allow_project_files(&app, &media, p);
+    }
+    projects
+}
+
+#[tauri::command]
+fn open_recordings_folder() -> Result<(), String> {
+    reveal_in_folder(&default_recordings_dir().to_string_lossy())
+}
+
+#[tauri::command]
+fn save_project(
+    app: AppHandle,
+    media: State<'_, MediaServer>,
+    project: StudioProject,
+) -> Result<StudioProject, String> {
+    allow_project_files(&app, &media, &project);
     upsert_project(&projects_path(&app), project)
 }
 
@@ -108,6 +160,7 @@ fn remove_project(app: AppHandle, id: String) -> Result<bool, String> {
 #[tauri::command]
 fn import_video_project(
     app: AppHandle,
+    media: State<'_, MediaServer>,
     video_path: String,
     duration_ms: Option<u64>,
     width: Option<u32>,
@@ -130,6 +183,7 @@ fn import_video_project(
         Vec::new(),
         Vec::new(),
     );
+    allow_project_files(&app, &media, &project);
     upsert_project(&projects_path(&app), project)
 }
 
@@ -282,6 +336,16 @@ fn export_chunk(
 }
 
 #[tauri::command]
+fn export_write_at(
+    registry: State<'_, ExportFileRegistry>,
+    export_id: String,
+    position: u64,
+    chunk_base64: String,
+) -> Result<usize, String> {
+    registry.write_at_base64(&export_id, position, &chunk_base64)
+}
+
+#[tauri::command]
 fn export_finish(
     registry: State<'_, ExportFileRegistry>,
     export_id: String,
@@ -295,19 +359,26 @@ fn export_abort(registry: State<'_, ExportFileRegistry>, export_id: String) {
 }
 
 #[tauri::command]
-fn get_app_info() -> serde_json::Value {
+fn get_app_info(media: State<'_, MediaServer>) -> serde_json::Value {
     serde_json::json!({
         "name": "SLScreen",
         "version": env!("CARGO_PKG_VERSION"),
         "engine": "Rust + Tauri v2 + Windows Graphics Capture",
         "hasNativeWgc": env!("SLSCREEN_HAS_WGC_BIN") == "1",
         "repository": "https://github.com/SalyyS1/SLScreen",
-        "license": "MIT"
+        "license": "MIT",
+        "mediaPort": media.port(),
+        "mediaToken": media.token(),
+        "recordingsDir": default_recordings_dir().to_string_lossy().to_string()
     })
 }
 
 pub fn run() {
+    let media_server = MediaServer::start(vec![default_recordings_dir(), std::env::temp_dir()])
+        .expect("failed to start local media server");
+
     tauri::Builder::default()
+        .manage(media_server)
         .manage(RecorderManager::default())
         .manage(ExportFileRegistry::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -321,6 +392,12 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            let rec_dir = default_recordings_dir();
+            let _ = app.asset_protocol_scope().allow_directory(&rec_dir, true);
+            let _ = app
+                .asset_protocol_scope()
+                .allow_directory(std::env::temp_dir(), true);
+
             let show_item = MenuItem::with_id(app, "show", "Open SLScreen", true, None::<&str>)?;
             let tele_item = MenuItem::with_id(
                 app,
@@ -380,6 +457,8 @@ pub fn run() {
             stop_recording,
             is_recording,
             list_projects,
+            recover_recordings,
+            open_recordings_folder,
             save_project,
             remove_project,
             import_video_project,
@@ -401,6 +480,7 @@ pub fn run() {
             open_in_folder,
             export_begin,
             export_chunk,
+            export_write_at,
             export_finish,
             export_abort,
             get_app_info,
@@ -426,6 +506,21 @@ mod tests {
         assert_eq!(reg.append_base64(&id, &b64).expect("chunk"), 12);
         let saved = reg.finish(&id).expect("finish");
         assert_eq!(fs::read(&saved).expect("read"), b"SLScreen-MP4");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_registry_supports_random_access_write_at() {
+        let dir = std::env::temp_dir().join(format!("slscreen-pwrite-{}", Uuid::new_v4()));
+        let target = dir.join("faststart.mp4");
+        let reg = ExportFileRegistry::default();
+        let id = reg.begin(target.to_str().unwrap()).expect("begin");
+        let body = base64::engine::general_purpose::STANDARD.encode(b"MDAT");
+        let header = base64::engine::general_purpose::STANDARD.encode(b"MOOV");
+        assert_eq!(reg.write_at_base64(&id, 4, &body).expect("write body"), 4);
+        assert_eq!(reg.write_at_base64(&id, 0, &header).expect("write header"), 4);
+        let saved = reg.finish(&id).expect("finish");
+        assert_eq!(fs::read(&saved).expect("read"), b"MOOVMDAT");
         let _ = fs::remove_dir_all(&dir);
     }
 }

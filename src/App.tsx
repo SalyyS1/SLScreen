@@ -15,8 +15,10 @@ import {
 	listenRecordingStatus,
 	listProjects,
 	listStylePresets,
+	openRecordingsFolder,
 	pauseRecording,
 	pickAndImportVideo,
+	recoverRecordings,
 	regenerateAutoZoom,
 	removeProject,
 	resumeRecording,
@@ -28,6 +30,7 @@ import {
 import type {
 	AppInfo,
 	CaptureInventory,
+	FinalizingProgress,
 	StartRecordingRequest,
 	StudioPreset,
 	StudioProject,
@@ -56,8 +59,9 @@ export function App() {
 	const [activeProject, setActiveProject] = useState<StudioProject | null>(null);
 	const [presets, setPresets] = useState<StudioPreset[]>([...BUILT_IN_STUDIO_PRESETS]);
 	const [recordingState, setRecordingState] = useState<
-		"idle" | "countdown" | "recording" | "paused"
+		"idle" | "countdown" | "recording" | "paused" | "finalizing"
 	>("idle");
+	const [finalizingProgress, setFinalizingProgress] = useState<FinalizingProgress | null>(null);
 	const [countdownSec, setCountdownSec] = useState(3);
 	const [elapsedMs, setElapsedMs] = useState(0);
 	const [errorText, setErrorText] = useState<string | null>(null);
@@ -100,10 +104,24 @@ export function App() {
 		void refreshAll();
 		let unlisten: (() => void) | null = null;
 		void listenRecordingStatus((ev) => {
-			if (ev.state === "recording") setRecordingState("recording");
-			else if (ev.state === "paused") setRecordingState("paused");
-			else if (ev.state === "stopped") setRecordingState("idle");
-			else if (ev.state === "warning" && ev.message) setErrorText(ev.message);
+			if (ev.state === "recording") {
+				setRecordingState("recording");
+				setFinalizingProgress(null);
+			} else if (ev.state === "paused") {
+				setRecordingState("paused");
+			} else if (ev.state === "finalizing") {
+				setRecordingState("finalizing");
+				setFinalizingProgress((prev) => ({
+					step: ev.step ?? prev?.step ?? "writing-mp4-index",
+					percent: Math.max(prev?.percent ?? 0, ev.percent ?? prev?.percent ?? 15),
+					elapsedSec: prev?.elapsedSec ?? 0,
+				}));
+			} else if (ev.state === "stopped") {
+				setRecordingState("idle");
+				setFinalizingProgress(null);
+			} else if (ev.state === "warning" && ev.message) {
+				setErrorText(ev.message);
+			}
 		}).then((fn) => {
 			unlisten = fn;
 		});
@@ -115,6 +133,22 @@ export function App() {
 	useEffect(() => {
 		if (recordingState !== "recording") return;
 		const id = setInterval(() => setElapsedMs((prev) => prev + 250), 250);
+		return () => clearInterval(id);
+	}, [recordingState]);
+
+	useEffect(() => {
+		if (recordingState !== "finalizing") return;
+		const id = setInterval(() => {
+			setFinalizingProgress((prev) =>
+				prev
+					? {
+							...prev,
+							elapsedSec: prev.elapsedSec + 1,
+							percent: prev.percent < 88 ? Math.min(88, prev.percent + 1) : prev.percent,
+						}
+					: { step: "writing-mp4-index", percent: 12, elapsedSec: 1 },
+			);
+		}, 1000);
 		return () => clearInterval(id);
 	}, [recordingState]);
 
@@ -142,14 +176,30 @@ export function App() {
 	};
 
 	const handleStopRecording = async () => {
+		setErrorText(null);
+		setRecordingState("finalizing");
+		setFinalizingProgress({ step: "stopping-capture", percent: 8, elapsedSec: 0 });
 		try {
 			const project = await stopRecording();
-			setRecordingState("idle");
+			setFinalizingProgress({ step: "importing-studio", percent: 100, elapsedSec: 0 });
 			setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
 			setActiveProject(project);
+			setRecordingState("idle");
+			setFinalizingProgress(null);
 			setTab("editor");
 		} catch (err) {
 			setRecordingState("idle");
+			setFinalizingProgress(null);
+			setErrorText(err instanceof Error ? err.message : String(err));
+		}
+	};
+
+	const handleRecoverRecordings = async () => {
+		setErrorText(null);
+		try {
+			const rows = await recoverRecordings();
+			setProjects(rows);
+		} catch (err) {
 			setErrorText(err instanceof Error ? err.message : String(err));
 		}
 	};
@@ -218,7 +268,7 @@ export function App() {
 					<img className="brand-icon" src="/openscreen.png" alt="SLScreen" />
 					<span className="brand-title">SLScreen</span>
 					<span className="badge-pill">
-						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.3.2"}`}
+						{appInfo?.hasNativeWgc ? t("nativeReady") : `v${appInfo?.version ?? "2.4.0"}`}
 					</span>
 					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>
 				</div>
@@ -286,10 +336,13 @@ export function App() {
 					inventory={inventory}
 					projects={projects}
 					recordingState={recordingState}
+					finalizingProgress={finalizingProgress}
 					countdownSec={countdownSec}
 					elapsedMs={elapsedMs}
 					errorText={errorText}
 					onRefreshSources={() => void refreshAll()}
+					onRecoverRecordings={() => void handleRecoverRecordings()}
+					onOpenRecordingsFolder={() => void openRecordingsFolder()}
 					onStartRecording={(req, cd) => void handleStartRecording(req, cd)}
 					onPauseRecording={() => {
 						void pauseRecording();

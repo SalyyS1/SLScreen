@@ -14,7 +14,7 @@ import {
 	sampleCursorAt,
 	sampleSmoothedCursorAt,
 } from "../lib/compositor";
-import { buildExportTimelineSamples } from "../lib/exporter";
+import { buildExportTimelineSamples, resolveSafeMediaDurationMs } from "../lib/exporter";
 import { GifLoopEncoder } from "../lib/gifEncoder";
 import { BUILT_IN_STUDIO_PRESETS, DEFAULT_APPEARANCE, sameAppearance } from "../lib/presets";
 import { encodeQrSvgPath } from "../lib/qrSvg";
@@ -326,6 +326,45 @@ describe("export timeline sampling", () => {
 		};
 		const frames = buildExportTimelineSamples(proj, 30);
 		expect(frames.length).toBe(30);
+	});
+
+	it("supports 3-minute+ 60fps timelines and protects fragmented MP4 durations from truncation", () => {
+		const longTake: StudioProject = {
+			id: "p3m",
+			title: "3m Take",
+			createdAt: "2026-01-01T00:00:00Z",
+			videoPath: "C:\\Users\\demo\\Videos\\SLScreen\\take.mp4",
+			webcamPath: null,
+			cursorPath: null,
+			durationMs: 180_000,
+			width: 1920,
+			height: 1080,
+			trimStartMs: 0,
+			trimEndMs: 180_000,
+			appearance: DEFAULT_APPEARANCE,
+			zoomRegions: [],
+			speedRegions: [],
+			captions: [],
+			cursorSamples: [
+				{ tMs: 0, x: 100, y: 100, normX: 0.1, normY: 0.1, clicked: false },
+				{ tMs: 180_000, x: 960, y: 540, normX: 0.5, normY: 0.5, clicked: true },
+			],
+			keystrokes: [],
+			overlays: [],
+			chapters: [],
+		};
+
+		const frames = buildExportTimelineSamples(longTake, 60);
+		expect(frames.length).toBeGreaterThanOrEqual(10_799);
+		expect(frames.length).toBeLessThanOrEqual(10_801);
+
+		// Fragmented MP4 reporting 1.0s or Infinity must never truncate a 3-minute project
+		expect(resolveSafeMediaDurationMs(longTake, 1.0)).toBeNull();
+		expect(resolveSafeMediaDurationMs(longTake, Number.POSITIVE_INFINITY)).toBeNull();
+
+		// Previously truncated project self-heals back up to telemetry duration
+		const truncated = { ...longTake, durationMs: 1000, trimEndMs: 1000 };
+		expect(resolveSafeMediaDurationMs(truncated, 1.0)).toBe(180_000);
 	});
 });
 

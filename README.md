@@ -1,4 +1,4 @@
-# SLScreen v2.3.2 (Native Rust + Tauri v2)
+# SLScreen v2.4.0 (Native Rust + Tauri v2)
 
 **SLScreen** là phần mềm quay màn hình 60 FPS, dựng video demo/tutorial/Reels và chia sẻ link công khai tức thì siêu nhẹ cho Windows. Ứng dụng được viết lại hoàn toàn bằng **Rust + Tauri v2 + Windows Graphics Capture (C++20 static)**, loại bỏ hoàn toàn Electron (~320 MB) xuống bộ cài chỉ **~3.0 MB**, kế thừa nền tảng mã nguồn mở [OpenScreen](https://github.com/getopenscreen/openscreen) theo giấy phép MIT.
 
@@ -14,9 +14,9 @@
 
 ## So sánh nhanh: Electron vs SLScreen Native Rust
 
-| Tiêu chí | Bản Electron cũ (~OpenScreen) | SLScreen v2.3.2 (Rust + Tauri v2) |
+| Tiêu chí | Bản Electron cũ (~OpenScreen) | SLScreen v2.4.0 (Rust + Tauri v2) |
 | :--- | :--- | :--- |
-| Bộ cài Windows x64 | ~320 MB | **~3.0 MB** (`SLScreen_2.3.2_x64-setup.exe`) |
+| Bộ cài Windows x64 | ~320 MB | **~3.0 MB** (`SLScreen_2.4.0_x64-setup.exe`) |
 | Bản Portable 1 tệp | Không hỗ trợ | **~10.1 MB** (`SLScreen-portable.exe`, đã nhúng `wgc-capture.exe`) |
 | Thời gian khởi động | 2.5 - 4.0 giây | **< 0.5 giây** |
 | Runtime & Phụ thuộc | Kèm nguyên Chromium + Node.js | Dùng WebView2 có sẵn trên Windows 10/11 |
@@ -51,7 +51,7 @@
 
 Tải trực tiếp từ trang [GitHub Releases](https://github.com/SalyyS1/SLScreen/releases/latest):
 
-- `SLScreen_2.3.2_x64-setup.exe`: Bộ cài đặt chuẩn Windows (~3.0 MB, tự động gỡ bản OpenScreen / SLScreen cũ nếu có).
+- `SLScreen_2.4.0_x64-setup.exe`: Bộ cài đặt chuẩn Windows (~3.0 MB, tự động gỡ bản OpenScreen / SLScreen cũ nếu có).
 - `SLScreen-portable.exe`: Tệp chạy di động duy nhất (~10.1 MB), không cần cài đặt.
 - `SHA256SUMS.txt`: Mã băm SHA-256 kiểm tra toàn vẹn.
 

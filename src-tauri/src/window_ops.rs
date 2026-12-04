@@ -1,7 +1,7 @@
 use base64::Engine;
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::Write;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -45,6 +45,29 @@ impl ExportFileRegistry {
         let (_, file) = guard
             .get_mut(id)
             .ok_or_else(|| "unknown export handle".to_string())?;
+        file.write_all(&bytes)
+            .map_err(|e| format!("write export chunk: {e}"))?;
+        Ok(bytes.len())
+    }
+
+    pub fn write_at_base64(
+        &self,
+        id: &str,
+        position: u64,
+        chunk_b64: &str,
+    ) -> Result<usize, String> {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(chunk_b64)
+            .map_err(|e| format!("decode export chunk: {e}"))?;
+        let mut guard = self
+            .files
+            .lock()
+            .map_err(|_| "export registry lock poisoned".to_string())?;
+        let (_, file) = guard
+            .get_mut(id)
+            .ok_or_else(|| "unknown export handle".to_string())?;
+        file.seek(SeekFrom::Start(position))
+            .map_err(|e| format!("seek export file: {e}"))?;
         file.write_all(&bytes)
             .map_err(|e| format!("write export chunk: {e}"))?;
         Ok(bytes.len())

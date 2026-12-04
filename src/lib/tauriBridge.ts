@@ -21,6 +21,8 @@ import { BUILT_IN_STUDIO_PRESETS, DEFAULT_APPEARANCE } from "./presets";
 const SHARES_STORAGE_KEY = "slscreen-shares-v21";
 const PUBLISH_CFG_STORAGE_KEY = "slscreen-publish-cfg-v21";
 
+let cachedMediaServer: { port: number; token: string } | null = null;
+
 export const DEFAULT_PUBLISH_CONFIG: PublishConfig = {
 	defaultProvider: "catbox",
 	litterboxExpiry: "24h",
@@ -56,21 +58,36 @@ export function mediaFileUrl(filePath: string): string {
 	) {
 		return filePath;
 	}
-	return isTauriRuntime() ? convertFileSrc(filePath) : filePath;
+	if (isTauriRuntime()) {
+		if (cachedMediaServer) {
+			return `http://127.0.0.1:${cachedMediaServer.port}/media?token=${cachedMediaServer.token}&path=${encodeURIComponent(filePath)}`;
+		}
+		return convertFileSrc(filePath);
+	}
+	return filePath;
+}
+
+export async function ensureMediaServerReady(): Promise<void> {
+	if (!isTauriRuntime() || cachedMediaServer) return;
+	await getAppInfo();
 }
 
 export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.3.2",
+			version: "2.4.0",
 			engine: "Rust + Tauri v2 + Windows Graphics Capture",
 			hasNativeWgc: true,
 			repository: "https://github.com/SalyyS1/SLScreen",
 			license: "MIT",
 		};
 	}
-	return invoke<AppInfo>("get_app_info");
+	const info = await invoke<AppInfo>("get_app_info");
+	if (info.mediaPort && info.mediaToken) {
+		cachedMediaServer = { port: info.mediaPort, token: info.mediaToken };
+	}
+	return info;
 }
 
 export async function getCaptureInventory(): Promise<CaptureInventory> {
@@ -150,8 +167,23 @@ export async function listProjects(): Promise<StudioProject[]> {
 		}
 		return [];
 	}
+	await ensureMediaServerReady();
 	const rows = await invoke<StudioProject[]>("list_projects");
 	return rows.map(normalizeProject);
+}
+
+export async function recoverRecordings(): Promise<StudioProject[]> {
+	if (!isTauriRuntime()) {
+		return listProjects();
+	}
+	await ensureMediaServerReady();
+	const rows = await invoke<StudioProject[]>("recover_recordings");
+	return rows.map(normalizeProject);
+}
+
+export async function openRecordingsFolder(): Promise<void> {
+	if (!isTauriRuntime()) return;
+	return invoke<void>("open_recordings_folder");
 }
 
 export async function saveProject(project: StudioProject): Promise<StudioProject> {
@@ -401,6 +433,14 @@ export async function exportChunk(exportId: string, chunkBase64: string): Promis
 	return invoke<number>("export_chunk", { exportId, chunkBase64 });
 }
 
+export async function exportWriteAt(
+	exportId: string,
+	position: number,
+	chunkBase64: string,
+): Promise<number> {
+	return invoke<number>("export_write_at", { exportId, position, chunkBase64 });
+}
+
 export async function exportFinish(exportId: string): Promise<string> {
 	return invoke<string>("export_finish", { exportId });
 }
@@ -415,13 +455,22 @@ export async function openInFolder(path: string): Promise<void> {
 }
 
 export async function listenRecordingStatus(
-	cb: (payload: { state: string; elapsedMs: number; message?: string | null }) => void,
+	cb: (payload: {
+		state: string;
+		elapsedMs: number;
+		message?: string | null;
+		step?: string | null;
+		percent?: number | null;
+	}) => void,
 ): Promise<UnlistenFn> {
 	if (!isTauriRuntime()) {
 		return () => {};
 	}
-	return listen<{ state: string; elapsedMs: number; message?: string | null }>(
-		"recording-status",
-		(event) => cb(event.payload),
-	);
+	return listen<{
+		state: string;
+		elapsedMs: number;
+		message?: string | null;
+		step?: string | null;
+		percent?: number | null;
+	}>("recording-status", (event) => cb(event.payload));
 }
