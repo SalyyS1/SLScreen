@@ -46,7 +46,7 @@ import {
 } from "../lib/tauriBridge";
 import type { AnnotationToolId, CaptureInventory, CaptureSource } from "../types";
 
-const DRAW_COLORS = ["#ff3b5c", "#facc15", "#22d3ee", "#4ade80", "#c084fc", "#ffffff"];
+const DRAW_COLORS = ["#4dc0d4", "#2f8fa3", "#8ad8e6", "#e3eff3", "#7c9aa6", "#c97a7e"];
 
 interface CompactHudWindowProps {
 	t: (k: StringKey) => string;
@@ -347,11 +347,11 @@ export function CompactHudWindow({ t }: CompactHudWindowProps) {
 
 				{recState === "finalizing" ? (
 					<div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, paddingRight: 8 }}>
-						<Loader2 size={15} color="#22d3ee" />
+						<Loader2 size={15} color="#3ba7ba" />
 						<span
 							style={{
 								fontSize: 12,
-								color: "#e6f5fb",
+								color: "#e3eff3",
 								whiteSpace: "nowrap",
 								overflow: "hidden",
 								textOverflow: "ellipsis",
@@ -362,7 +362,7 @@ export function CompactHudWindow({ t }: CompactHudWindowProps) {
 						<div className="hud-progress-track">
 							<div className="hud-progress-fill" style={{ width: `${Math.min(100, finalPct)}%` }} />
 						</div>
-						<strong style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: "#22d3ee" }}>
+						<strong style={{ fontSize: 12, fontFamily: "var(--font-mono)", color: "#3ba7ba" }}>
 							{Math.round(finalPct)}%
 						</strong>
 					</div>
@@ -449,7 +449,7 @@ export function CompactHudWindow({ t }: CompactHudWindowProps) {
 						<div style={{ display: "flex", alignItems: "center", gap: 7, padding: "0 4px" }}>
 							<span
 								className="rec-dot"
-								style={{ background: recState === "paused" ? "#facc15" : "#ef4444" }}
+								style={{ background: recState === "paused" ? "#7c9aa6" : "#c9656b" }}
 							/>
 							<span
 								style={{
@@ -505,7 +505,11 @@ export function CompactHudWindow({ t }: CompactHudWindowProps) {
 
 						<div className="hud-divider" />
 
-						<button type="button" className="hud-rec-btn" onClick={() => void handleStop()}>
+						<button
+							type="button"
+							className="hud-rec-btn stopping"
+							onClick={() => void handleStop()}
+						>
 							<Square size={12} fill="currentColor" />
 							{t("stopAndEdit")}
 						</button>

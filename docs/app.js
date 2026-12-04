@@ -235,23 +235,20 @@
   // 2. Shared realistic app backdrop drawn onto both interactive canvases
   // ---------------------------------------------------------------------------
   function drawMockDesktopApp(ctx, w, h, activeCardIdx) {
-    const g = ctx.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, "#081724");
-    g.addColorStop(1, "#0f293e");
-    ctx.fillStyle = g;
+    ctx.fillStyle = "#0b1418";
     ctx.fillRect(0, 0, w, h);
 
     // Sidebar
     const railW = Math.round(w * 0.22);
-    ctx.fillStyle = "#0a1c2b";
+    ctx.fillStyle = "#0f1c22";
     ctx.fillRect(0, 0, railW, h);
-    ctx.fillStyle = "#1b3a52";
+    ctx.fillStyle = "#223945";
     ctx.fillRect(railW, 0, 1, h);
 
-    ctx.fillStyle = "#e6f6ff";
+    ctx.fillStyle = "#e3eff3";
     ctx.font = "700 18px system-ui, sans-serif";
     ctx.fillText("SLScreen Studio", 22, 38);
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = "#3ba7ba";
     ctx.font = "600 11px monospace";
     ctx.fillText("Rust + WGC 60 FPS", 22, 58);
 
@@ -259,16 +256,16 @@
     navItems.forEach((label, idx) => {
       const y = 86 + idx * 44;
       const isHot = idx === activeCardIdx;
-      ctx.fillStyle = isHot ? "rgba(34, 211, 238, 0.2)" : "#102436";
+      ctx.fillStyle = isHot ? "rgba(59, 167, 186, 0.18)" : "#14242c";
       ctx.beginPath();
       ctx.roundRect(16, y, railW - 32, 34, 8);
       ctx.fill();
       if (isHot) {
-        ctx.strokeStyle = "#22d3ee";
+        ctx.strokeStyle = "#3ba7ba";
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
-      ctx.fillStyle = isHot ? "#ffffff" : "#9dc0d4";
+      ctx.fillStyle = isHot ? "#e3eff3" : "#8fb0bc";
       ctx.font = "600 12.5px system-ui, sans-serif";
       ctx.fillText(label, 28, y + 21);
     });
@@ -285,23 +282,23 @@
 
     cards.forEach((c, idx) => {
       const hot = idx === activeCardIdx;
-      ctx.fillStyle = hot ? "#123047" : "#0e2234";
+      ctx.fillStyle = hot ? "#162d37" : "#101e25";
       ctx.beginPath();
       ctx.roundRect(c.x, c.y, c.cw, c.ch, 12);
       ctx.fill();
-      ctx.strokeStyle = hot ? "#22d3ee" : "#1d3d56";
-      ctx.lineWidth = hot ? 2 : 1;
+      ctx.strokeStyle = hot ? "#3ba7ba" : "#223945";
+      ctx.lineWidth = hot ? 1.8 : 1;
       ctx.stroke();
 
-      ctx.fillStyle = "#84a8be";
+      ctx.fillStyle = "#7c9aa6";
       ctx.font = "700 11px system-ui, sans-serif";
       ctx.fillText(c.title.toUpperCase(), c.x + 18, c.y + 30);
 
-      ctx.fillStyle = idx === 3 ? "#facc15" : "#e8f6fc";
+      ctx.fillStyle = idx === 3 ? "#8ad8e6" : "#e3eff3";
       ctx.font = "700 19px monospace";
       ctx.fillText(c.kpi, c.x + 18, c.y + 68, c.cw - 36);
 
-      ctx.fillStyle = "#8fb4c9";
+      ctx.fillStyle = "#8aaab6";
       ctx.font = "500 12.5px system-ui, sans-serif";
       ctx.fillText(c.sub, c.x + 18, c.y + 102, c.cw - 36);
     });
@@ -317,13 +314,13 @@
   const drawPassBanner = document.getElementById("draw-passthrough-banner");
 
   let drawTool = "pen";
-  let drawColor = "#ff3b5c";
+  let drawColor = "#4dc0d4";
   let drawPassthrough = false;
   let drawStepNum = 1;
   let drawItems = [
-    { kind: "arrow", color: "#facc15", x1: 420, y1: 150, x2: 650, y2: 96 },
-    { kind: "step", color: "#22d3ee", x: 668, y: 88, num: 1 },
-    { kind: "note", color: "#4ade80", x: 696, y: 196, text: "Draw live on screen with Ctrl+Shift+D!" },
+    { kind: "arrow", color: "#4dc0d4", x1: 420, y1: 150, x2: 650, y2: 96 },
+    { kind: "step", color: "#3ba7ba", x: 668, y: 88, num: 1 },
+    { kind: "note", color: "#8ad8e6", x: 696, y: 196, text: "Draw live on screen with Ctrl+Shift+D!" },
   ];
   drawStepNum = 2;
   let drawDraft = null;
@@ -395,7 +392,13 @@
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = "#ffffff";
       ctx.stroke();
-      ctx.fillStyle = item.color === "#ffffff" || item.color === "#facc15" ? "#07131c" : "#ffffff";
+      ctx.fillStyle =
+        item.color === "#ffffff" ||
+        item.color === "#e3eff3" ||
+        item.color === "#8ad8e6" ||
+        item.color === "#4dc0d4"
+          ? "#07161b"
+          : "#ffffff";
       ctx.font = "800 15px system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -441,7 +444,7 @@
 
   document.querySelectorAll("#sim-hud-colors [data-color]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      drawColor = btn.getAttribute("data-color") || "#ff3b5c";
+      drawColor = btn.getAttribute("data-color") || "#4dc0d4";
       document.querySelectorAll("#sim-hud-colors [data-color]").forEach((b) => {
         b.classList.toggle("active", b === btn);
       });
@@ -789,10 +792,7 @@
 
       const cw = camCanvas.width;
       const ch = camCanvas.height;
-      const bgGrad = camCtx.createLinearGradient(0, 0, cw, ch);
-      bgGrad.addColorStop(0, "#06233b");
-      bgGrad.addColorStop(1, "#06b6d4");
-      camCtx.fillStyle = bgGrad;
+      camCtx.fillStyle = "#132a34";
       camCtx.fillRect(0, 0, cw, ch);
 
       const frameW = camAspect === "9:16" ? 280 : cw - 84;
@@ -840,9 +840,9 @@
       const rippleAge = (now - camState.rippleAt) / 420;
       if (rippleAge >= 0 && rippleAge < 1) {
         camCtx.beginPath();
-        camCtx.arc(curPx, curPy, 10 + rippleAge * 28, 0, Math.PI * 2);
-        camCtx.strokeStyle = `rgba(34, 211, 238, ${(1 - rippleAge).toFixed(2)})`;
-        camCtx.lineWidth = 2.5;
+        camCtx.arc(curPx, curPy, 10 + rippleAge * 26, 0, Math.PI * 2);
+        camCtx.strokeStyle = `rgba(59, 167, 186, ${(1 - rippleAge).toFixed(2)})`;
+        camCtx.lineWidth = 2.2;
         camCtx.stroke();
       }
 
@@ -880,7 +880,7 @@
       camCtx.beginPath();
       camCtx.roundRect(px, py, pillW, 30, 99);
       camCtx.fill();
-      camCtx.fillStyle = "#0891b2";
+      camCtx.fillStyle = "#1b7f91";
       camCtx.beginPath();
       camCtx.roundRect(px + 5, py + 5, bw, 20, 99);
       camCtx.fill();

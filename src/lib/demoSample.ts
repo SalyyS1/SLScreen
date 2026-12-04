@@ -56,82 +56,79 @@ function drawWorkspaceFrame(
 	const selectAnim = safeSelected ? easeInOut((timeMs - CLICK_SELECT_MS) / 420) : 0;
 	const ramAnim = ramFreed ? easeInOut((timeMs - CLICK_RAM_MS) / 480) : 0;
 
-	const bg = ctx.createLinearGradient(0, 0, w, h);
-	bg.addColorStop(0, "#07131e");
-	bg.addColorStop(1, "#0d2236");
-	ctx.fillStyle = bg;
+	ctx.fillStyle = "#0b1418";
 	ctx.fillRect(0, 0, w, h);
 
 	// Left rail
-	ctx.fillStyle = "#0a1928";
+	ctx.fillStyle = "#0f1c22";
 	ctx.fillRect(0, 0, RAIL_W, h);
-	ctx.fillStyle = "#19364d";
+	ctx.fillStyle = "#223945";
 	ctx.fillRect(RAIL_W - 1, 0, 1, h);
 
-	ctx.fillStyle = "#e6f6ff";
+	ctx.fillStyle = "#e3eff3";
 	ctx.font = "700 22px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("SLClean", 28, 46);
-	ctx.fillStyle = "#38bdf8";
+	ctx.fillStyle = "#3ba7ba";
 	ctx.font = "600 12px monospace";
 	ctx.fillText("v0.71.0", 122, 46);
-	ctx.fillStyle = "#7fa5ba";
+	ctx.fillStyle = "#7c9aa6";
 	ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("Rust + Tauri 2 Disk & AI Cleaner", 28, 70);
 
 	// Drives card
-	ctx.fillStyle = "#102436";
+	ctx.fillStyle = "#14242c";
 	ctx.beginPath();
 	ctx.roundRect(22, 96, RAIL_W - 44, 114, 12);
 	ctx.fill();
-	ctx.fillStyle = "#cde8f4";
+	ctx.fillStyle = "#cde1e8";
 	ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("C: Windows   5.5 GB free", 36, 124);
-	ctx.fillStyle = "#19354a";
+	ctx.fillStyle = "#1c323d";
 	ctx.beginPath();
 	ctx.roundRect(36, 134, RAIL_W - 72, 8, 4);
 	ctx.fill();
-	ctx.fillStyle = "#f43f5e";
+	ctx.fillStyle = "#5aaec0";
 	ctx.beginPath();
 	ctx.roundRect(36, 134, (RAIL_W - 72) * 0.9, 8, 4);
 	ctx.fill();
 
-	ctx.fillStyle = "#cde8f4";
+	ctx.fillStyle = "#cde1e8";
 	ctx.fillText("D: Data      18.4 GB free", 36, 170);
-	ctx.fillStyle = "#19354a";
+	ctx.fillStyle = "#1c323d";
 	ctx.beginPath();
 	ctx.roundRect(36, 180, RAIL_W - 72, 8, 4);
 	ctx.fill();
-	ctx.fillStyle = "#38bdf8";
+	ctx.fillStyle = "#3ba7ba";
 	ctx.beginPath();
 	ctx.roundRect(36, 180, (RAIL_W - 72) * (0.78 - selectAnim * 0.12), 8, 4);
 	ctx.fill();
 
 	// RAM Optimizer card with interactive button at BTN_FREE_RAM
-	ctx.fillStyle = "#102436";
+	ctx.fillStyle = "#14242c";
 	ctx.beginPath();
 	ctx.roundRect(22, 224, RAIL_W - 44, 122, 12);
 	ctx.fill();
-	ctx.strokeStyle = ramFreed ? "#34d399" : "#1d425e";
+	ctx.strokeStyle = ramFreed ? "#3ba7ba" : "#223945";
 	ctx.lineWidth = ramFreed ? 1.5 : 1;
 	ctx.stroke();
 
-	ctx.fillStyle = "#7fa5ba";
+	ctx.fillStyle = "#7c9aa6";
 	ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("RAM OPTIMIZER", 36, 248);
 	const ramPct = (67.5 - ramAnim * 11.9).toFixed(1);
 	const ramGb = (10.8 - ramAnim * 1.9).toFixed(1);
-	ctx.fillStyle = ramFreed ? "#34d399" : "#38bdf8";
+	ctx.fillStyle = ramFreed ? "#6ec3d4" : "#3ba7ba";
 	ctx.font = "700 20px monospace";
 	ctx.fillText(`${ramPct}%`, 188, 250);
-	ctx.fillStyle = "#cde8f4";
+	ctx.fillStyle = "#cde1e8";
 	ctx.font = "500 13px monospace";
 	ctx.fillText(ramFreed ? `${ramGb} / 16.0 GB (-1.9 GB)` : `${ramGb} / 16.0 GB`, 36, 280);
 
-	ctx.fillStyle = ramFreed ? "#10b981" : "#0891b2";
+	ctx.fillStyle = ramFreed ? "#2b7f91" : "#3ba7ba";
 	ctx.beginPath();
 	ctx.roundRect(BTN_FREE_RAM.x, BTN_FREE_RAM.y, BTN_FREE_RAM.w, BTN_FREE_RAM.h, 8);
 	ctx.fill();
-	ctx.fillStyle = "#ffffff";
+	ctx.fillStyle = ramFreed ? "#e3eff3" : "#07161b";
 	ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
@@ -144,18 +141,18 @@ function drawWorkspaceFrame(
 	ctx.textBaseline = "alphabetic";
 
 	// Selected tally card
-	ctx.fillStyle = "#102436";
+	ctx.fillStyle = "#14242c";
 	ctx.beginPath();
 	ctx.roundRect(22, 362, RAIL_W - 44, 114, 12);
 	ctx.fill();
-	ctx.fillStyle = "#7fa5ba";
+	ctx.fillStyle = "#7c9aa6";
 	ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("SELECTED TO CLEAN", 36, 390);
-	ctx.fillStyle = "#22d3ee";
+	ctx.fillStyle = "#4dc0d4";
 	ctx.font = "700 32px monospace";
 	const selectedGb = (3.08 + selectAnim * 13.51).toFixed(2);
 	ctx.fillText(`${selectedGb} GB`, 36, 434);
-	ctx.fillStyle = "#7fa5ba";
+	ctx.fillStyle = "#7c9aa6";
 	ctx.font = "500 12px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("Zero auto-delete - 100% local", 36, 460);
 
@@ -164,29 +161,29 @@ function drawWorkspaceFrame(
 	tabs.forEach((tab, idx) => {
 		const tx = MAIN_X + idx * 124;
 		const active = idx === 0;
-		ctx.fillStyle = active ? "#06b6d4" : "#11273b";
+		ctx.fillStyle = active ? "#3ba7ba" : "#14242c";
 		ctx.beginPath();
 		ctx.roundRect(tx, 26, 114, 34, 17);
 		ctx.fill();
-		ctx.fillStyle = active ? "#041c28" : "#cde8f4";
+		ctx.fillStyle = active ? "#07161b" : "#b8cfd8";
 		ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
 		ctx.fillText(tab, tx + 22, 48);
 	});
 
 	// Hero reclaimable counter
-	ctx.fillStyle = "#7fa5ba";
+	ctx.fillStyle = "#7c9aa6";
 	ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
 	ctx.fillText("RECLAIMABLE SPACE FOUND", MAIN_X, 102);
-	ctx.fillStyle = "#ffffff";
+	ctx.fillStyle = "#e3eff3";
 	ctx.font = "700 42px monospace";
 	ctx.fillText("26.5 GB", MAIN_X, 150);
 
 	// Action button at BTN_SELECT_SAFE
-	ctx.fillStyle = safeSelected ? "#10b981" : "#06b6d4";
+	ctx.fillStyle = safeSelected ? "#2b7f91" : "#3ba7ba";
 	ctx.beginPath();
 	ctx.roundRect(BTN_SELECT_SAFE.x, BTN_SELECT_SAFE.y, BTN_SELECT_SAFE.w, BTN_SELECT_SAFE.h, 10);
 	ctx.fill();
-	ctx.fillStyle = "#041c28";
+	ctx.fillStyle = safeSelected ? "#e3eff3" : "#07161b";
 	ctx.font = "700 14px 'Segoe UI', system-ui, sans-serif";
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
@@ -238,21 +235,21 @@ function drawWorkspaceFrame(
 	];
 	rows.forEach((row, idx) => {
 		const ry = ROW_START_Y + idx * ROW_STEP_Y;
-		ctx.fillStyle = row.checked ? "#112b40" : "#0e2133";
+		ctx.fillStyle = row.checked ? "#162d37" : "#101e25";
 		ctx.beginPath();
 		ctx.roundRect(MAIN_X, ry, MAIN_W, 88, 12);
 		ctx.fill();
-		ctx.strokeStyle = row.checked ? "#22d3ee" : "#1b3a52";
+		ctx.strokeStyle = row.checked ? "#3ba7ba" : "#223945";
 		ctx.lineWidth = row.checked ? 1.5 : 1;
 		ctx.stroke();
 
 		// Checkbox indicator
-		ctx.fillStyle = row.checked ? "#22d3ee" : "#173248";
+		ctx.fillStyle = row.checked ? "#3ba7ba" : "#1b2e38";
 		ctx.beginPath();
 		ctx.roundRect(MAIN_X + 20, ry + 32, 22, 22, 6);
 		ctx.fill();
 		if (row.checked) {
-			ctx.strokeStyle = "#041c28";
+			ctx.strokeStyle = "#07161b";
 			ctx.lineWidth = 2.6;
 			ctx.beginPath();
 			ctx.moveTo(MAIN_X + 25, ry + 43);
@@ -261,15 +258,15 @@ function drawWorkspaceFrame(
 			ctx.stroke();
 		}
 
-		ctx.fillStyle = "#e6f6ff";
+		ctx.fillStyle = "#e3eff3";
 		ctx.font = "700 16px 'Segoe UI', system-ui, sans-serif";
 		ctx.fillText(row.name, MAIN_X + 56, ry + 34);
 
-		ctx.fillStyle = "#7fa5ba";
+		ctx.fillStyle = "#7c9aa6";
 		ctx.font = "500 13px monospace";
 		ctx.fillText(row.path, MAIN_X + 56, ry + 64);
 
-		ctx.fillStyle = "#38bdf8";
+		ctx.fillStyle = "#4dc0d4";
 		ctx.font = "700 18px monospace";
 		ctx.fillText(row.size, MAIN_X + MAIN_W - 114, ry + 50);
 	});
@@ -517,7 +514,7 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				w: 410 / SAMPLE_W,
 				h: 32 / SAMPLE_H,
 				label: isVi ? "Đã ẩn Token" : "Token Masked",
-				color: "#22d3ee",
+				color: "#3ba7ba",
 			},
 			{
 				id: "sample-arrow-1",
@@ -529,7 +526,7 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				w: 118 / SAMPLE_W,
 				h: -56 / SAMPLE_H,
 				label: isVi ? "Chọn sạch 16.6 GB" : "Select 16.6 GB Safe",
-				color: "#facc15",
+				color: "#4dc0d4",
 			},
 			{
 				id: "sample-note-1",
@@ -541,7 +538,7 @@ export async function createSampleDemoProject(locale: "vi" | "en"): Promise<Stud
 				w: 0.22,
 				h: 0.06,
 				label: isVi ? "Đã giải phóng 1.9 GB RAM tức thì" : "Freed 1.9 GB RAM instantly",
-				color: "#4ade80",
+				color: "#8ad8e6",
 			},
 		],
 		chapters: [

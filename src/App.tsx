@@ -330,7 +330,7 @@ export function App() {
 						{appInfo?.hasNativeWgc
 							? t("nativeReady")
 							: isTauriRuntime()
-								? `v${appInfo?.version ?? "2.6.0"}`
+								? `v${appInfo?.version ?? "2.6.1"}`
 								: t("webCaptureReadyBadge")}
 					</span>
 					<span style={{ fontSize: 11, color: "var(--muted)" }}>{t("noTelemetryBadge")}</span>

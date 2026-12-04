@@ -45,12 +45,12 @@ pub struct StyleAppearance {
 impl Default for StyleAppearance {
     fn default() -> Self {
         Self {
-            wallpaper: "linear-gradient(135deg, #06233b, #06b6d4)".to_string(),
+            wallpaper: "#132a34".to_string(),
             aspect_ratio: "16:9".to_string(),
             frame: "macos-dark".to_string(),
             padding: 46,
             border_radius: 16,
-            shadow_intensity: 0.72,
+            shadow_intensity: 0.65,
             cursor_scale: 1.0,
             cursor_highlight: true,
             webcam_pip: false,
@@ -81,64 +81,64 @@ pub fn built_in_presets() -> Vec<StudioPreset> {
     vec![
         StudioPreset {
             id: "studio:crystal-aqua".to_string(),
-            name: "Crystal Aqua Showcase".to_string(),
+            name: "Soft Aqua Studio".to_string(),
             badge: "16:9".to_string(),
             built_in: true,
             appearance: StyleAppearance {
-                wallpaper: "linear-gradient(135deg, #06233b, #06b6d4)".to_string(),
+                wallpaper: "#132a34".to_string(),
                 aspect_ratio: "16:9".to_string(),
                 frame: "macos-dark".to_string(),
                 padding: 46,
                 border_radius: 16,
-                shadow_intensity: 0.72,
+                shadow_intensity: 0.65,
                 cursor_trail: true,
                 ..base.clone()
             },
         },
         StudioPreset {
             id: "studio:reels-vertical".to_string(),
-            name: "Reels / TikTok / Shorts".to_string(),
+            name: "Reels / Shorts Aqua".to_string(),
             badge: "9:16".to_string(),
             built_in: true,
             appearance: StyleAppearance {
-                wallpaper: "linear-gradient(135deg, #0891b2, #3b82f6)".to_string(),
+                wallpaper: "#173440".to_string(),
                 aspect_ratio: "9:16".to_string(),
                 frame: "none".to_string(),
                 padding: 28,
                 border_radius: 18,
-                shadow_intensity: 0.65,
-                spotlight_intensity: 0.32,
+                shadow_intensity: 0.58,
+                spotlight_intensity: 0.28,
                 cursor_trail: true,
                 ..base.clone()
             },
         },
         StudioPreset {
             id: "studio:white-bento".to_string(),
-            name: "Minimal White Bento".to_string(),
+            name: "Minimal Mist Light".to_string(),
             badge: "16:9".to_string(),
             built_in: true,
             appearance: StyleAppearance {
-                wallpaper: "linear-gradient(135deg, #f8fafc, #e2e8f0)".to_string(),
+                wallpaper: "#eaf2f5".to_string(),
                 aspect_ratio: "16:9".to_string(),
                 frame: "macos-light".to_string(),
                 padding: 52,
                 border_radius: 14,
-                shadow_intensity: 0.45,
+                shadow_intensity: 0.35,
                 ..base.clone()
             },
         },
         StudioPreset {
             id: "studio:midnight-cinema".to_string(),
-            name: "Deep Midnight Cinema".to_string(),
+            name: "Deep Slate Aqua".to_string(),
             badge: "16:9".to_string(),
             built_in: true,
             appearance: StyleAppearance {
-                wallpaper: "linear-gradient(135deg, #07131c, #0e7490)".to_string(),
+                wallpaper: "#0b1418".to_string(),
                 aspect_ratio: "16:9".to_string(),
                 frame: "none".to_string(),
                 padding: 56,
                 border_radius: 14,
-                shadow_intensity: 0.85,
+                shadow_intensity: 0.72,
                 ..base.clone()
             },
         },
@@ -148,7 +148,7 @@ pub fn built_in_presets() -> Vec<StudioPreset> {
             badge: "16:9".to_string(),
             built_in: true,
             appearance: StyleAppearance {
-                wallpaper: "#07131c".to_string(),
+                wallpaper: "#080f12".to_string(),
                 aspect_ratio: "16:9".to_string(),
                 frame: "none".to_string(),
                 padding: 0,

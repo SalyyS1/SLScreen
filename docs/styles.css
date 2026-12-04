@@ -1,45 +1,43 @@
 :root {
-  --bg: #07131c;
-  --bg-grad: radial-gradient(ellipse 1000px 560px at 14% -80px, rgba(34, 211, 238, 0.14), transparent 62%), radial-gradient(ellipse 900px 520px at 88% 0%, rgba(59, 130, 246, 0.12), transparent 60%), #07131c;
-  --surface: #0c1d2b;
-  --surface-1: #112638;
-  --surface-2: #173248;
-  --border: #1d3c53;
-  --border-hi: #2e5977;
-  --fg: #e8f6fc;
-  --fg-2: #c2dfed;
-  --muted: #84a8be;
-  --accent: #22d3ee;
-  --accent-hi: #67e8f9;
-  --accent-on: #041d29;
-  --accent-soft: rgba(34, 211, 238, 0.14);
-  --danger: #ef4444;
-  --ok: #34d399;
-  --warn: #facc15;
-  --shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.55);
+  --bg: #0b1418;
+  --surface: #101c22;
+  --surface-1: #15242c;
+  --surface-2: #1b2e38;
+  --border: #223945;
+  --border-hi: #315162;
+  --fg: #e3eff3;
+  --fg-2: #b8cfd8;
+  --muted: #7c9aa6;
+  --accent: #3ba7ba;
+  --accent-hi: #4eb8cb;
+  --accent-on: #07161b;
+  --accent-soft: rgba(59, 167, 186, 0.14);
+  --danger: #c9656b;
+  --ok: #3ba7ba;
+  --warn: #7c9aa6;
+  --shadow: 0 8px 20px rgba(4, 10, 14, 0.32);
   --font-ui: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
 }
 
 :root[data-theme="light"] {
-  --bg: #f4f4f6;
-  --bg-grad: #f4f4f6;
-  --surface: #ffffff;
-  --surface-1: #f7fafc;
-  --surface-2: #eaf3f8;
-  --border: #d5e3ec;
-  --border-hi: #a9cadb;
-  --fg: #111111;
-  --fg-2: #2d4352;
-  --muted: #666666;
-  --accent: #0891b2;
-  --accent-hi: #06b6d4;
+  --bg: #eef4f6;
+  --surface: #f9fcfd;
+  --surface-1: #eff6f8;
+  --surface-2: #e2eef2;
+  --border: #cddde3;
+  --border-hi: #acc5cf;
+  --fg: #12232b;
+  --fg-2: #2e4854;
+  --muted: #607d8a;
+  --accent: #1b7f91;
+  --accent-hi: #2292a6;
   --accent-on: #ffffff;
-  --accent-soft: rgba(8, 145, 178, 0.1);
-  --danger: #dc2626;
-  --ok: #059669;
-  --warn: #d97706;
-  --shadow: 0 10px 28px -14px rgba(15, 23, 42, 0.14);
+  --accent-soft: rgba(27, 127, 145, 0.11);
+  --danger: #b85258;
+  --ok: #1b7f91;
+  --warn: #607d8a;
+  --shadow: 0 6px 18px rgba(15, 34, 43, 0.08);
 }
 
 * {
@@ -50,7 +48,7 @@ html, body {
   margin: 0;
   padding: 0;
   font-family: var(--font-ui);
-  background: var(--bg-grad);
+  background: var(--bg);
   color: var(--fg);
   line-height: 1.55;
 }
@@ -293,7 +291,7 @@ h2 {
   border-radius: 12px;
   overflow: hidden;
   border: 1px solid var(--border);
-  background: #06131d;
+  background: #0b1418;
 }
 
 #draw-demo-canvas,
@@ -367,9 +365,9 @@ h2 {
   gap: 6px;
   padding: 7px 12px;
   border-radius: 14px;
-  background: #081622;
-  border: 1px solid rgba(56, 189, 248, 0.36);
-  color: #eef8ff;
+  background: #0d191f;
+  border: 1px solid #274452;
+  color: #e3eff3;
 }
 
 .sim-hud-pill {
@@ -390,8 +388,8 @@ h2 {
 
 .hud-chip {
   border-color: transparent;
-  background: rgba(255, 255, 255, 0.06);
-  color: #d6eef9;
+  background: rgba(255, 255, 255, 0.05);
+  color: #cde1e8;
   border-radius: 999px;
 }
 
@@ -403,8 +401,8 @@ h2 {
 }
 
 .hud-chip.active {
-  color: #ffffff;
-  background: rgba(34, 211, 238, 0.24);
+  color: #e3eff3;
+  background: rgba(59, 167, 186, 0.22);
 }
 
 .color-dots {
@@ -417,27 +415,27 @@ h2 {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.35);
+  border: 2px solid rgba(227, 239, 243, 0.32);
   cursor: pointer;
   padding: 0;
 }
 
 .color-dot.active {
-  border-color: #ffffff;
+  border-color: #e3eff3;
   transform: scale(1.16);
 }
 
 .hud-sep {
   width: 1px;
   height: 18px;
-  background: rgba(132, 168, 190, 0.3);
+  background: rgba(124, 154, 166, 0.3);
 }
 
 .rec-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #ef4444;
+  background: #c9656b;
   display: inline-block;
 }
 
@@ -449,13 +447,13 @@ h2 {
 
 .hud-status-note {
   font-size: 11.5px;
-  color: #84a8be;
+  color: #7c9aa6;
 }
 
 .hud-cta {
   text-decoration: none;
-  background: #ef4444;
-  color: #ffffff;
+  background: #3ba7ba;
+  color: #07161b;
   padding: 4px 11px;
   border-radius: 999px;
   font-size: 11.5px;

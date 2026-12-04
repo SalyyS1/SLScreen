@@ -122,7 +122,13 @@ function drawItem(ctx: CanvasRenderingContext2D, item: DrawItem) {
 		ctx.lineWidth = 2.5;
 		ctx.strokeStyle = "#ffffff";
 		ctx.stroke();
-		ctx.fillStyle = item.color === "#ffffff" || item.color === "#facc15" ? "#07131c" : "#ffffff";
+		ctx.fillStyle =
+			item.color === "#ffffff" ||
+			item.color === "#e3eff3" ||
+			item.color === "#8ad8e6" ||
+			item.color === "#4dc0d4"
+				? "#07161b"
+				: "#ffffff";
 		ctx.font = "800 16px 'Segoe UI', system-ui, sans-serif";
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
@@ -175,7 +181,7 @@ export function AnnotationOverlayWindow({ t }: AnnotationOverlayWindowProps) {
 	const stepCounterRef = useRef(1);
 
 	const [tool, setTool] = useState<AnnotationToolId>("pen");
-	const [color, setColor] = useState("#ff3b5c");
+	const [color, setColor] = useState("#4dc0d4");
 	const [strokeWidth, setStrokeWidth] = useState(4.5);
 	const [passthrough, setPassthrough] = useState(false);
 	const [noteDraft, setNoteDraft] = useState<{ x: number; y: number; text: string } | null>(null);

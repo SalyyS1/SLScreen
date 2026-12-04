@@ -483,7 +483,10 @@ function drawCalloutBox(
 		roundedRectPath(ctx, tagX, tagY, tagW, tagH, Math.round(7 * scaleFactor));
 		ctx.fillStyle = color;
 		ctx.fill();
-		ctx.fillStyle = color === "#facc15" || color === "#ffffff" ? "#07131c" : "#ffffff";
+		ctx.fillStyle =
+			color === "#ffffff" || color === "#e3eff3" || color === "#8ad8e6" || color === "#4dc0d4"
+				? "#07161b"
+				: "#ffffff";
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
 		ctx.fillText(label.trim(), tagX + padX, tagY + tagH / 2 + 0.5);
@@ -898,10 +901,12 @@ export function renderStudioFrame(
 			);
 		} else {
 			const dotY = boxY + chromeHeight / 2;
-			const dotR = Math.max(3, Math.round(5.0 * scaleFactor));
+			const dotR = Math.max(3, Math.round(4.6 * scaleFactor));
 			const startX = boxX + Math.round(16 * scaleFactor);
-			const gap = Math.round(15 * scaleFactor);
-			const colors = ["#ff5f57", "#febc2e", "#28c840"];
+			const gap = Math.round(14 * scaleFactor);
+			const colors = isLight
+				? ["#7daab6", "#9cc0ca", "#b8d3db"]
+				: ["#3ba7ba", "#2b6f7e", "#1f4c58"];
 			for (let i = 0; i < 3; i++) {
 				ctx.beginPath();
 				ctx.arc(startX + i * gap, dotY, dotR, 0, Math.PI * 2);
@@ -936,7 +941,7 @@ export function renderStudioFrame(
 	// Zoom-locked privacy blur, callout, arrow, highlight, and sticky note annotations
 	const activeOverlays = evaluateOverlaysAt(project.overlays, timeMs);
 	for (const ov of activeOverlays) {
-		const accent = ov.color || (ov.kind === "highlight" ? "#facc15" : "#22d3ee");
+		const accent = ov.color || (ov.kind === "highlight" ? "#5bc0d1" : "#3ba7ba");
 		if (ov.kind === "arrow") {
 			const x1 = clampedX + ov.x * zoomedW;
 			const y1 = clampedY + ov.y * zoomedH;
@@ -994,12 +999,12 @@ export function renderStudioFrame(
 			}
 		}
 		for (let i = 1; i < pts.length; i++) {
-			const alpha = (i / pts.length) * 0.45;
+			const alpha = (i / pts.length) * 0.42;
 			ctx.beginPath();
 			ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
 			ctx.lineTo(pts[i].x, pts[i].y);
-			ctx.strokeStyle = `rgba(34, 211, 238, ${alpha.toFixed(3)})`;
-			ctx.lineWidth = Math.max(2, (i / pts.length) * 7.5 * scaleFactor);
+			ctx.strokeStyle = `rgba(59, 167, 186, ${alpha.toFixed(3)})`;
+			ctx.lineWidth = Math.max(2, (i / pts.length) * 7.0 * scaleFactor);
 			ctx.lineCap = "round";
 			ctx.stroke();
 		}
@@ -1012,11 +1017,11 @@ export function renderStudioFrame(
 			const cx = clampedX + ripple.normX * zoomedW;
 			const cy = clampedY + ripple.normY * zoomedH;
 			const eased = easeOutCubic(ripple.progress);
-			const r = Math.round((12 + eased * 32) * scaleFactor);
+			const r = Math.round((12 + eased * 30) * scaleFactor);
 			const alpha = Math.max(0, 1 - eased);
 			ctx.beginPath();
 			ctx.arc(cx, cy, r, 0, Math.PI * 2);
-			ctx.fillStyle = `rgba(34, 211, 238, ${(alpha * 0.28).toFixed(3)})`;
+			ctx.fillStyle = `rgba(59, 167, 186, ${(alpha * 0.24).toFixed(3)})`;
 			ctx.fill();
 			ctx.lineWidth = Math.max(2, Math.round(2.5 * scaleFactor));
 			ctx.strokeStyle = `rgba(34, 211, 238, ${alpha.toFixed(3)})`;

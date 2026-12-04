@@ -1,47 +1,45 @@
-/* SLScreen Crystal Aqua Design System - Light & Deep Ocean Dark */
+/* SLScreen Monochromatic Soft Aqua Design System - Flat, Calm, Zero Gradients */
 
 :root {
-	--bg: #e8f4f9;
-	--bg-grad: radial-gradient(ellipse 1100px 700px at 50% -160px, #ffffff 0%, #e5f3f9 80%);
-	--surface: #ffffff;
-	--surface-1: #f0f9fc;
-	--surface-2: #e1f1f7;
-	--border: #cde4ee;
-	--border-hi: #a9d2e3;
-	--fg: #0b2232;
-	--fg-2: #284c61;
-	--muted: #56778a;
-	--accent: #0891b2;
-	--accent-hi: #06b6d4;
+	--bg: #eef4f6;
+	--surface: #f9fcfd;
+	--surface-1: #eff6f8;
+	--surface-2: #e2eef2;
+	--border: #cddde3;
+	--border-hi: #acc5cf;
+	--fg: #12232b;
+	--fg-2: #2e4854;
+	--muted: #607d8a;
+	--accent: #1b7f91;
+	--accent-hi: #2292a6;
 	--accent-on: #ffffff;
-	--accent-soft: rgba(6, 182, 212, 0.12);
-	--accent-border: rgba(8, 145, 178, 0.32);
-	--danger: #ef4444;
-	--danger-soft: rgba(239, 68, 68, 0.12);
-	--shadow: 0 10px 28px -12px rgba(7, 34, 51, 0.14);
+	--accent-soft: rgba(27, 127, 145, 0.11);
+	--accent-border: rgba(27, 127, 145, 0.3);
+	--danger: #b85258;
+	--danger-soft: rgba(184, 82, 88, 0.1);
+	--shadow: 0 6px 18px rgba(15, 34, 43, 0.08);
 	--font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
 	--font-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
 :root[data-theme="dark"] {
-	--bg: #07131c;
-	--bg-grad: radial-gradient(ellipse 1100px 700px at 50% -140px, #102b3e 0%, #07131c 72%);
-	--surface: #0c1d2b;
-	--surface-1: #112638;
-	--surface-2: #173248;
-	--border: #1d3c53;
-	--border-hi: #2e5977;
-	--fg: #e6f5fb;
-	--fg-2: #c4e1ee;
-	--muted: #7fa5ba;
-	--accent: #22d3ee;
-	--accent-hi: #67e8f9;
-	--accent-on: #04212e;
-	--accent-soft: rgba(34, 211, 238, 0.14);
-	--accent-border: rgba(34, 211, 238, 0.34);
-	--danger: #f87171;
-	--danger-soft: rgba(248, 113, 113, 0.15);
-	--shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
+	--bg: #0b1418;
+	--surface: #101c22;
+	--surface-1: #15242c;
+	--surface-2: #1b2e38;
+	--border: #223945;
+	--border-hi: #315162;
+	--fg: #e3eff3;
+	--fg-2: #b8cfd8;
+	--muted: #7c9aa6;
+	--accent: #3ba7ba;
+	--accent-hi: #4eb8cb;
+	--accent-on: #07161b;
+	--accent-soft: rgba(59, 167, 186, 0.14);
+	--accent-border: rgba(59, 167, 186, 0.34);
+	--danger: #c9656b;
+	--danger-soft: rgba(201, 101, 107, 0.14);
+	--shadow: 0 8px 20px rgba(4, 10, 14, 0.32);
 }
 
 * {
@@ -56,7 +54,7 @@ body,
 	width: 100%;
 	height: 100%;
 	font-family: var(--font-ui);
-	background: var(--bg-grad);
+	background: var(--bg);
 	color: var(--fg);
 	overflow: hidden;
 }
@@ -350,7 +348,7 @@ html[data-overlay="true"] #root {
 	align-items: center;
 	justify-content: center;
 	padding: 14px;
-	background: radial-gradient(circle at 50% 40%, var(--surface-2), var(--bg));
+	background: var(--bg);
 }
 
 .preview-canvas {
@@ -467,7 +465,7 @@ html[data-overlay="true"] #root {
 	top: 0;
 	bottom: 0;
 	width: 2px;
-	background: #6c55ff;
+	background: var(--accent);
 	pointer-events: none;
 }
 
@@ -728,10 +726,10 @@ html[data-overlay="true"] #root {
 	gap: 6px;
 	padding: 7px 10px;
 	border-radius: 999px;
-	background: rgba(8, 22, 34, 0.94);
-	border: 1px solid rgba(56, 189, 248, 0.36);
-	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-	color: #eef8ff;
+	background: rgba(13, 25, 31, 0.96);
+	border: 1px solid #274452;
+	box-shadow: 0 10px 26px rgba(4, 10, 14, 0.45);
+	color: #e3eff3;
 	max-width: 100%;
 }
 
@@ -744,7 +742,7 @@ html[data-overlay="true"] #root {
 .hud-drag-grip {
 	display: inline-flex;
 	align-items: center;
-	color: #7fa5ba;
+	color: #7c9aa6;
 	cursor: grab;
 	padding: 2px 3px;
 }
@@ -763,14 +761,14 @@ html[data-overlay="true"] #root {
 .hud-divider {
 	width: 1px;
 	height: 20px;
-	background: rgba(127, 165, 186, 0.28);
+	background: rgba(124, 154, 166, 0.28);
 	margin: 0 2px;
 }
 
 .hud-icon-btn {
 	border: 1px solid transparent;
-	background: rgba(255, 255, 255, 0.05);
-	color: #d6eef9;
+	background: rgba(255, 255, 255, 0.04);
+	color: #cde1e8;
 	padding: 5px 8px;
 	border-radius: 999px;
 	font-size: 11.5px;
@@ -783,19 +781,19 @@ html[data-overlay="true"] #root {
 }
 
 .hud-icon-btn:hover {
-	background: rgba(56, 189, 248, 0.16);
+	background: rgba(59, 167, 186, 0.14);
 }
 
 .hud-icon-btn.active {
-	background: rgba(34, 211, 238, 0.24);
-	border-color: #22d3ee;
-	color: #ffffff;
+	background: rgba(59, 167, 186, 0.22);
+	border-color: #3ba7ba;
+	color: #e3eff3;
 }
 
 .hud-rec-btn {
 	border: 0;
-	background: #ef4444;
-	color: #ffffff;
+	background: #3ba7ba;
+	color: #07161b;
 	padding: 6px 13px;
 	border-radius: 999px;
 	font-size: 12px;
@@ -808,22 +806,27 @@ html[data-overlay="true"] #root {
 }
 
 .hud-rec-btn:hover {
-	background: #dc2626;
+	background: #4eb8cb;
+}
+
+.hud-rec-btn.stopping {
+	background: #b85c62;
+	color: #ffffff;
 }
 
 .hud-color-dot {
 	width: 16px;
 	height: 16px;
 	border-radius: 50%;
-	border: 2px solid rgba(255, 255, 255, 0.35);
+	border: 2px solid rgba(227, 239, 243, 0.35);
 	cursor: pointer;
 	padding: 0;
 }
 
 .hud-color-dot.active {
-	border-color: #ffffff;
-	transform: scale(1.18);
-	box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.55);
+	border-color: #e3eff3;
+	transform: scale(1.16);
+	box-shadow: 0 0 0 2px rgba(59, 167, 186, 0.45);
 }
 
 .hud-progress-track {
@@ -831,13 +834,13 @@ html[data-overlay="true"] #root {
 	min-width: 120px;
 	height: 7px;
 	border-radius: 99px;
-	background: rgba(255, 255, 255, 0.12);
+	background: rgba(227, 239, 243, 0.12);
 	overflow: hidden;
 }
 
 .hud-progress-fill {
 	height: 100%;
-	background: #22d3ee;
+	background: #3ba7ba;
 	transition: width 220ms ease;
 }
 
@@ -862,9 +865,9 @@ html[data-overlay="true"] #root {
 	width: 260px;
 	padding: 8px;
 	border-radius: 10px;
-	background: rgba(9, 24, 36, 0.95);
-	border: 2px solid #22d3ee;
-	box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+	background: rgba(13, 25, 31, 0.96);
+	border: 1.5px solid #3ba7ba;
+	box-shadow: 0 12px 30px rgba(4, 10, 14, 0.48);
 }
 
 .annotation-note-textarea {
@@ -873,7 +876,7 @@ html[data-overlay="true"] #root {
 	outline: none;
 	resize: none;
 	background: transparent;
-	color: #eef8ff;
+	color: #e3eff3;
 	font-family: var(--font-ui);
 	font-size: 14px;
 	font-weight: 600;

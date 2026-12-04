@@ -537,7 +537,7 @@ export function CaptureView({
 					>
 						<button
 							type="button"
-							className="btn btn-danger"
+							className="btn btn-primary"
 							style={{ width: "100%", padding: "12px 14px", fontSize: 14 }}
 							disabled={busy || !selected}
 							onClick={handleStart}
@@ -549,7 +549,7 @@ export function CaptureView({
 						<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
 							<button
 								type="button"
-								className="btn btn-primary btn-sm"
+								className="btn btn-sm"
 								onClick={onOpenCompactHud}
 								disabled={busy}
 							>

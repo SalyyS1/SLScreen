@@ -159,7 +159,7 @@ export async function getAppInfo(): Promise<AppInfo> {
 	if (!isTauriRuntime()) {
 		return {
 			name: "SLScreen",
-			version: "2.6.0",
+			version: "2.6.1",
 			engine: "Web Studio (getDisplayMedia + WebCodecs)",
 			hasNativeWgc: false,
 			repository: "https://github.com/SalyyS1/SLScreen",

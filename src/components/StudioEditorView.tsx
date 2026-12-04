@@ -56,7 +56,7 @@ import type {
 } from "../types";
 import { QuickPublishModal } from "./QuickPublishModal";
 
-const EDITOR_DRAW_COLORS = ["#ff3b5c", "#facc15", "#22d3ee", "#4ade80", "#c084fc"];
+const EDITOR_DRAW_COLORS = ["#4dc0d4", "#2f8fa3", "#8ad8e6", "#e3eff3", "#7c9aa6", "#c97a7e"];
 type EditorToolMode = "select" | OverlayKind;
 
 interface StudioEditorViewProps {
@@ -121,7 +121,7 @@ export function StudioEditorView({
 	const [copiedForPath, setCopiedForPath] = useState<string | null>(null);
 
 	const [editorTool, setEditorTool] = useState<EditorToolMode>("select");
-	const [editorColor, setEditorColor] = useState<string>(EDITOR_DRAW_COLORS[2]);
+	const [editorColor, setEditorColor] = useState<string>(EDITOR_DRAW_COLORS[0]);
 	const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);
 	const [selectedZoomId, setSelectedZoomId] = useState<string | null>(null);
 	const [selectedSpeedId, setSelectedSpeedId] = useState<string | null>(null);
@@ -1096,10 +1096,12 @@ export function StudioEditorView({
 											width: `${Math.max(2.2, ((z.endMs - z.startMs) / duration) * 100)}%`,
 											background:
 												selectedZoomId === z.id
-													? "rgba(34, 211, 238, 0.58)"
-													: "rgba(34, 211, 238, 0.32)",
+													? "rgba(59, 167, 186, 0.44)"
+													: "rgba(59, 167, 186, 0.22)",
 											border:
-												selectedZoomId === z.id ? "1.5px solid #ffffff" : "1px solid var(--accent)",
+												selectedZoomId === z.id
+													? "1.5px solid var(--fg)"
+													: "1px solid var(--accent)",
 											color: "var(--fg)",
 											cursor: "pointer",
 										}}
@@ -1152,8 +1154,8 @@ export function StudioEditorView({
 											width: `${Math.max(2.5, ((ov.endMs - ov.startMs) / duration) * 100)}%`,
 											background:
 												selectedOverlayId === ov.id
-													? "rgba(250, 204, 21, 0.42)"
-													: "rgba(56, 189, 248, 0.24)",
+													? "rgba(78, 184, 203, 0.38)"
+													: "rgba(59, 167, 186, 0.18)",
 											border: `1px solid ${ov.color || "var(--accent)"}`,
 											color: "var(--fg)",
 											cursor: "pointer",
@@ -1177,10 +1179,12 @@ export function StudioEditorView({
 											width: `${Math.max(3, ((c.endMs - c.startMs) / duration) * 100)}%`,
 											background:
 												selectedCaptionId === c.id
-													? "rgba(16, 185, 129, 0.52)"
-													: "rgba(16, 185, 129, 0.26)",
+													? "rgba(59, 167, 186, 0.36)"
+													: "rgba(59, 167, 186, 0.15)",
 											border:
-												selectedCaptionId === c.id ? "1.5px solid #ffffff" : "1px solid #34d399",
+												selectedCaptionId === c.id
+													? "1.5px solid var(--fg)"
+													: "1px solid var(--accent-border)",
 											color: "var(--fg)",
 											cursor: "pointer",
 										}}
@@ -1232,10 +1236,12 @@ export function StudioEditorView({
 											width: `${Math.max(2, ((s.endMs - s.startMs) / duration) * 100)}%`,
 											background:
 												selectedSpeedId === s.id
-													? "rgba(249, 115, 22, 0.56)"
-													: "rgba(249, 115, 22, 0.32)",
+													? "rgba(78, 184, 203, 0.38)"
+													: "rgba(78, 184, 203, 0.18)",
 											border:
-												selectedSpeedId === s.id ? "1.5px solid #ffffff" : "1px solid #f97316",
+												selectedSpeedId === s.id
+													? "1.5px solid var(--fg)"
+													: "1px solid var(--border-hi)",
 											color: "var(--fg)",
 											cursor: "pointer",
 										}}
@@ -1258,8 +1264,8 @@ export function StudioEditorView({
 										style={{
 											left: `${(k.startMs / duration) * 100}%`,
 											width: `${Math.max(3, ((k.endMs - k.startMs) / duration) * 100)}%`,
-											background: "rgba(99, 102, 241, 0.36)",
-											border: "1px solid #818cf8",
+											background: "rgba(124, 154, 166, 0.22)",
+											border: "1px solid var(--border-hi)",
 											color: "var(--fg)",
 											fontSize: 9,
 										}}
@@ -1392,8 +1398,8 @@ export function StudioEditorView({
 										style={{
 											padding: 10,
 											borderRadius: 10,
-											border: "1px solid #f97316",
-											background: "rgba(249, 115, 22, 0.12)",
+											border: "1px solid var(--border-hi)",
+											background: "var(--surface-2)",
 											display: "flex",
 											flexDirection: "column",
 											gap: 8,
@@ -1455,8 +1461,8 @@ export function StudioEditorView({
 										style={{
 											padding: 10,
 											borderRadius: 10,
-											border: "1px solid #34d399",
-											background: "rgba(16, 185, 129, 0.12)",
+											border: "1px solid var(--accent-border)",
+											background: "var(--accent-soft)",
 											display: "flex",
 											flexDirection: "column",
 											gap: 8,
@@ -1524,7 +1530,7 @@ export function StudioEditorView({
 
 					<div>
 						<div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
-							Crystal Aqua & Studio Gradients
+							{t("aquaSwatchesLabel")}
 						</div>
 						<div className="swatch-grid">
 							{STUDIO_GRADIENTS.map((g) => (
@@ -1752,7 +1758,7 @@ export function StudioEditorView({
 													width: 8,
 													height: 8,
 													borderRadius: "50%",
-													background: ov.color || "#22d3ee",
+													background: ov.color || "#3ba7ba",
 													flexShrink: 0,
 												}}
 											/>

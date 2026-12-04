@@ -57,7 +57,24 @@ describe("i18n bilingual parity and ASCII punctuation rules", () => {
 		const html = readFileSync(resolve(process.cwd(), "docs/index.html"), "utf8");
 		expect(html).toContain('lang="en"');
 		expect(html).toContain("./studio/");
-		expect(html).toContain("SLScreen_2.6.0_x64-setup.exe");
+		expect(html).toContain("SLScreen_2.6.1_x64-setup.exe");
+	});
+
+	it("keeps app theme, studio presets, and GitHub Pages strictly flat monochromatic aqua with zero gradients", () => {
+		const gradientPattern = /radial-gradient|linear-gradient|createLinearGradient/;
+		for (const rel of [
+			"src/styles/crystal-aqua.css",
+			"src/lib/presets.ts",
+			"docs/styles.css",
+			"docs/app.js",
+		]) {
+			const txt = readFileSync(resolve(process.cwd(), rel), "utf8");
+			expect(gradientPattern.test(txt)).toBe(false);
+		}
+		for (const preset of BUILT_IN_STUDIO_PRESETS) {
+			expect(preset.appearance.wallpaper).toMatch(/^#[0-9a-f]{6}$/i);
+		}
+		expect(DEFAULT_APPEARANCE.wallpaper).toMatch(/^#[0-9a-f]{6}$/i);
 	});
 });
 

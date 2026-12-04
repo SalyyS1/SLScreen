@@ -1,4 +1,4 @@
-# SLScreen v2.6.0 (Native Rust + Tauri v2)
+# SLScreen v2.6.1 (Native Rust + Tauri v2)
 
 **SLScreen** is an ultra-lightweight 60 FPS screen recorder, live on-screen annotator, 120Hz cursor-follow demo studio, and 1-click public link publisher. Built with **Rust + Tauri v2 + static C++20 Windows Graphics Capture**, SLScreen replaces the ~320 MB Electron runtime with a **~3.1 MB Windows installer** and includes a **full browser Web Studio** for Windows, macOS, and Linux. Evolved from [OpenScreen](https://github.com/getopenscreen/openscreen) under the MIT License.
 
@@ -17,9 +17,9 @@
 
 ## Electron vs SLScreen Native Rust
 
-| Metric | Legacy Electron (~OpenScreen) | SLScreen v2.6.0 (Rust + Tauri v2) |
+| Metric | Legacy Electron (~OpenScreen) | SLScreen v2.6.1 (Rust + Tauri v2) |
 | :--- | :--- | :--- |
-| Windows x64 Installer | ~320 MB | **~3.1 MB** (`SLScreen_2.6.0_x64-setup.exe`) |
+| Windows x64 Installer | ~320 MB | **~3.1 MB** (`SLScreen_2.6.1_x64-setup.exe`) |
 | Single-File Portable Binary | Not available | **~10.4 MB** (`SLScreen-portable.exe`, embeds `wgc-capture.exe`) |
 | Cold Startup Time | 2.5 - 4.0 seconds | **< 0.5 seconds** |
 | 3-30 Min MP4 Export RAM | Entire file buffered in JS heap | **< 16 MB** (`mp4-muxer` `StreamTarget` direct to disk) |
@@ -35,7 +35,7 @@
    - Frameless, always-on-top mini recording pill hidden from screen recordings via Win32 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`.
    - Starting a recording automatically hides the main Studio window and switches to the compact HUD pill. Stopping shows real-time MP4 finalization progress (`Stopping Capture -> Sync Audio -> Writing MP4 Index -> Open Studio`) and restores the Studio Editor with your finished take.
 2. **Live On-Screen Drawing, Highlighter & Sticky Notes (`Ctrl+Shift+D` / `Ctrl+Shift+X`)**:
-   - Press `Ctrl+Shift+D` at any time to draw directly on screen while recording at 60 FPS: **7 tools** (`1` Pen, `2` Highlighter, `3` Arrow, `4` Highlight Box, `5` Auto-Numbered Step Badges `1-2-3`, `6` Pin-on-Screen Sticky Notes, `7` Fading Laser Pointer) and 6 high-contrast colors.
+   - Press `Ctrl+Shift+D` at any time to draw directly on screen while recording at 60 FPS: **7 tools** (`1` Pen, `2` Highlighter, `3` Arrow, `4` Highlight Box, `5` Auto-Numbered Step Badges `1-2-3`, `6` Pin-on-Screen Sticky Notes, `7` Fading Laser Pointer) in a calm monochromatic Soft Aqua palette.
    - All strokes and notes appear in the recorded video while the pen palette stays on the capture-excluded HUD. Press `Ctrl+Shift+X` (or `Esc`) for **Click-Through mode** so drawings stay pinned while your mouse interacts with underlying apps.
 3. **120Hz Optical Cursor-Follow Camera & 9:16 Reels Follow-Cam**:
    - Critically-damped 120Hz viewport spring with 9-tap predictive cursor smoothing and micro-tremor deadzone filtering prevents yo-yo zoom pumping and keeps active UI controls tightly framed in `16:9`, `9:16`, `1:1`, or `4:3`.
@@ -69,7 +69,7 @@
 
 Download directly from [GitHub Releases](https://github.com/SalyyS1/SLScreen/releases/latest):
 
-- `SLScreen_2.6.0_x64-setup.exe`: Standard Windows x64 installer (~3.1 MB; automatically closes and uninstalls older OpenScreen or SLScreen versions).
+- `SLScreen_2.6.1_x64-setup.exe`: Standard Windows x64 installer (~3.1 MB; automatically closes and uninstalls older OpenScreen or SLScreen versions).
 - `SLScreen-portable.exe`: Single-file portable Windows executable (~10.4 MB, no install required).
 - `SHA256SUMS.txt`: SHA-256 verification checksums.
 - **Browser Web Studio (Windows / macOS / Linux)**: Open [https://salyys1.github.io/SLScreen/studio/](https://salyys1.github.io/SLScreen/studio/) directly in Chrome or Edge.
@@ -100,7 +100,7 @@ pnpm tauri build --bundles nsis
 <details>
 <summary>Tom tat nhanh bang Tieng Viet / Vietnamese Quick Summary</summary>
 
-- **SLScreen v2.6.0** là phần mềm quay màn hình 60 FPS, vẽ đánh dấu / dán ghi chú trực tiếp (`Ctrl+Shift+D`), tự zoom bám chuột 120Hz và xuất MP4 kèm âm thanh siêu nhẹ cho Windows (~3.1 MB, viết bằng Rust + Tauri v2, không dùng Electron).
+- **SLScreen v2.6.1** là phần mềm quay màn hình 60 FPS, vẽ đánh dấu / dán ghi chú trực tiếp (`Ctrl+Shift+D`), tự zoom bám chuột 120Hz và xuất MP4 kèm âm thanh siêu nhẹ cho Windows (~3.1 MB, viết bằng Rust + Tauri v2, không dùng Electron), với giao diện màu aqua đơn sắc phẳng dịu mắt.
 - Hỗ trợ chuyển đổi tức thì **English / Tiếng Việt (`EN | VI`)** ngay trên thanh công cụ ứng dụng và trên trang web [https://salyys1.github.io/SLScreen/](https://salyys1.github.io/SLScreen/).
 - Phím tắt nhanh: `Ctrl+Shift+R` Quay/Dừng, `Ctrl+Shift+M` Thanh nổi thu gọn ẩn khỏi video, `Ctrl+Shift+D` Bút vẽ & Ghi chú trực tiếp, `Ctrl+Shift+X` Click xuyên qua.
 
